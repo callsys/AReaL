@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
+# Submit via run_arena_rollout_only.sh to request the resources in the recipe.
 #SBATCH -J swe-arena-rollout-only
 #SBATCH -N 1
 #SBATCH --ntasks=1
-#SBATCH --gres=gpu:8
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=256G
 #SBATCH -t 12:00:00
@@ -59,7 +59,7 @@ export APPTAINERENV_HF_HOME="${AREAL_CACHE_ROOT}/hf"
 export APPTAINERENV_XDG_CACHE_HOME="${AREAL_CACHE_ROOT}/xdg"
 export APPTAINERENV_PYTHONPATH="${AREAL_DIR}"
 
-echo "Starting single-node Arena rollout-only job ${SLURM_JOB_ID}"
+echo "Starting Arena rollout-only job ${SLURM_JOB_ID}"
 
 srun --mpi=pmi2 --ntasks=1 --cpus-per-task=32 --mem=256G \
   singularity exec --nv --pid --writable-tmpfs \
@@ -74,7 +74,6 @@ srun --mpi=pmi2 --ntasks=1 --cpus-per-task=32 --mem=256G \
         --config examples/swe/qwen3_30b_a3b_grpo.yaml \
         scheduler.type=local \
         cluster.n_nodes=1 \
-        cluster.n_gpus_per_node=8 \
         rollout.backend=sglang:d1t8p1 \
         gconfig.n_samples=1 \
         rollout.consumer_batch_size="${ARENA_NUM_ROLLOUTS}" \

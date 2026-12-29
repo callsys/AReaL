@@ -54,7 +54,13 @@ fi
 unset ARENA_ROLLOUT_DATA_ID
 mkdir -p "${AREAL_DIR}/rl_logs"
 
-job_id=$(sbatch --parsable --export=ALL "${SCRIPT_DIR}/sbatch_arena_rollout_only.sh")
+# Match the resource request to the rollout recipe.
+slots=$(awk '$1 == "n_gpus_per_node:" {print $2; exit}' "${AREAL_DIR}/examples/swe/qwen3_30b_a3b_grpo.yaml")
+if [[ ! "$slots" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Invalid per-node allocation in the rollout recipe" >&2
+  exit 1
+fi
+job_id=$(sbatch --parsable --gres="gpu:${slots}" --export=ALL "${SCRIPT_DIR}/sbatch_arena_rollout_only.sh")
 echo "Submitted Arena rollout-only job ${job_id}"
 echo "trial_name=${TRIAL_NAME}"
 echo "log=${AREAL_DIR}/rl_logs/swe-arena-rollout-only-${job_id}.out"

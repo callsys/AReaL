@@ -8,7 +8,6 @@ total_train_steps: 100
 tokenizer_path: ${actor.path}
 
 cluster:
-  # 2 nodes x 8 GPUs: 1 for rollout (SGLang), 1 for actor (Megatron).
   n_nodes: 2
   n_gpus_per_node: 8
   fileroot: ${oc.env:AREAL_FILEROOT}
@@ -67,7 +66,7 @@ rollout:
 actor:
   experiment_name: ${experiment_name}
   trial_name: ${trial_name}
-  # attn DP1 PP1 TP2 CP4; ffn DP1 PP1 EP8. CP=4 shards long sequences.
+  # Context parallelism shards long sequences.
   backend: "megatron:(attn:d1p1t2c4|ffn:d1p1e8)"
   path: ${oc.env:MODEL_PATH}
   init_from_scratch: false

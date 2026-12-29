@@ -144,12 +144,11 @@ node had 1.5 TiB of RAM.
 
 ## Qwen3.5-122B-A10B with Muon
 
-`dapo-math_grpo_qwen3_5_122b_muon.yaml` provides a three-step, eight-GPU smoke recipe
-with CPU-staged Muon, attention TP2/DP4, expert EP8, and rollout TP8. Set
-`QWEN3_5_122B_A10B_MODEL_PATH`, `DAPO_MATH_17K_PATH`, and `AREAL_EXPERIMENT_ROOT`, then
-use the same entry point with this configuration. This uses Qwen3.5-122B-A10B, not a
-Base checkpoint. It uses eight prompts with four samples each and an 8191-token
-prompt-plus-completion budget.
+`dapo-math_grpo_qwen3_5_122b_muon.yaml` provides a three-step smoke recipe with
+CPU-staged Muon. Set `QWEN3_5_122B_A10B_MODEL_PATH`, `DAPO_MATH_17K_PATH`, and
+`AREAL_EXPERIMENT_ROOT`, then use the same entry point with this configuration. This
+uses Qwen3.5-122B-A10B, not a Base checkpoint. It uses eight prompts with four samples
+each and an 8191-token prompt-plus-completion budget.
 
 The examples reserve server context headroom independently of the generation budget:
 2064 for a 2047-token budget, 8208 for 8191, and 32784 for 32767. The SGLang version
@@ -167,11 +166,11 @@ The WeftMoE engine/AWEX/SGLang integration is maintained in a separate PR target
 writeback callbacks, complete-master access for BF16 offload/restore, and an engine
 binding hook. Without a WeftMoE adapter, ordinary Muon behavior is preserved.
 
-`GPUStagedMuon.get_full_parameter_master(param)` returns the existing CPU FP32 master
-for a complete locally owned parameter, or `None` otherwise. Call `drain()` before
-consuming it for residency transitions; checkpoint restoration retains its identity. FP8
-writer callbacks run on the update stream before staging-slot reuse. Expert DP=1 avoids
-gathering released BF16 expert storage.
+`get_full_parameter_master(param)` returns the existing CPU FP32 master for a complete
+locally owned parameter, or `None` otherwise. Call `drain()` before consuming it for
+residency transitions; checkpoint restoration retains its identity. FP8 writer callbacks
+run on the update stream before staging-slot reuse. Expert DP=1 avoids gathering
+released BF16 expert storage.
 
 After combining both PRs, select `actor.optimizer.type=dist_muon`,
 `actor.megatron.use_precision_aware_optimizer=false`, and
@@ -180,6 +179,6 @@ After combining both PRs, select `actor.optimizer.type=dist_muon`,
 For Ray deployments, follow the
 [worker file-descriptor limit guidance](../weftmoe/README.md#ray-worker-file-descriptor-limits)
 after combining the integration PRs. Check actual worker limits on every node; changing
-only the driver shell's `ulimit` does not update an already-running Ray service. The
+only the launching shell's `ulimit` does not update an already-running Ray service. The
 WeftMoE launcher also generates a proxy admin key automatically; when using the
 CPU-staged Python entry point directly, keep the explicit random-key export shown above.

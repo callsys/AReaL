@@ -25,7 +25,7 @@ from megatron.core.optimizer_param_scheduler import (
 from megatron.core.process_groups_config import ProcessGroupCollection
 
 from areal.engine.megatron_utils.checkpointer import MegatronCheckpointManager
-from areal.engine.megatron_utils.gpu_staged_muon import (
+from areal.engine.megatron_utils.staged_muon import (
     GPUStagedMuonConfig,
     get_megatron_optimizer_with_dist_muon,
     get_megatron_optimizer_with_gpu_staged_muon,

@@ -4,7 +4,7 @@ defaults:
   - _self_
 
 experiment_name: qwen3-5-122b-a10b-muon-dapo-8k
-trial_name: staged-tp2-ep8-rollout-tp8
+trial_name: staged-muon
 total_train_steps: 3
 allocation_mode: "megatron[actor]:(attn:d4p1t2c1|ffn:d1e8)|sglang[rollout]:d1t8p1"
 

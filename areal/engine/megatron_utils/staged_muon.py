@@ -70,7 +70,7 @@ def _require_muon_checkpoint_versions() -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class GPUStagedMuonConfig:
-    """GPU staging capacity for the CPU-resident Muon backend."""
+    """Staging capacity for the CPU-resident Muon backend."""
 
     buffer_count: int = 2
     slot_size_mb: float = 128.0
@@ -449,7 +449,7 @@ class GPUStagedMuon(torch.optim.Optimizer):
     ) -> None:
         """Bind only after official layer-wise ownership has been established."""
         if self._bound:
-            raise RuntimeError("GPU-staged Muon is already bound")
+            raise RuntimeError("Staged Muon is already bound")
         if len(param_groups) != len(self.param_groups):
             raise ValueError("Muon bound groups do not match official groups")
         self.param_groups = param_groups
@@ -479,7 +479,7 @@ class GPUStagedMuon(torch.optim.Optimizer):
                 units.append(MuonOwnedUnit(param, group_index, offset, param.numel()))
                 offset += param.numel()
         if len(devices) > 1:
-            raise ValueError("one staged Muon leaf cannot own multiple CUDA devices")
+            raise ValueError("one staged Muon leaf cannot own multiple staging devices")
         if not devices and empty_device is None:
             raise ValueError("empty Muon owner requires an explicit CUDA device")
         device = next(iter(devices), empty_device)
@@ -665,7 +665,7 @@ class GPUStagedMuon(torch.optim.Optimizer):
 
     def _validate_bound_state_views(self) -> None:
         if not self._bound:
-            raise RuntimeError("GPU-staged Muon must be bound before checkpointing")
+            raise RuntimeError("Staged Muon must be bound before checkpointing")
         if not self._units:
             if self.cpu_slabs is not None or self.state:
                 raise RuntimeError("empty Muon ownership unexpectedly has state")
@@ -734,7 +734,7 @@ class GPUStagedMuon(torch.optim.Optimizer):
     def reset_from_model_params(self) -> None:
         """Rebuild masters and clear momentum after a model-only load."""
         if not self._bound:
-            raise RuntimeError("GPU-staged Muon must be bound before state reset")
+            raise RuntimeError("Staged Muon must be bound before state reset")
         if not self._units:
             return
         assert self.cpu_slabs is not None
@@ -3301,7 +3301,7 @@ def _validate_muon_parallel_topology(
     proves that every TP peer will enter that implementation for the same
     owner-held TP-local parameter units and that expert parameters select the
     expert TP group.  It runs after official layer-wise sharding and before any
-    staged CPU or CUDA storage is allocated.
+    staged storage is allocated.
     """
     pg = official.pg_collection
     required_groups = ("tp", "expt_tp", "dp_cp", "expt_dp")
@@ -3502,7 +3502,7 @@ def get_megatron_optimizer_with_gpu_staged_muon(
     version = importlib.metadata.version("megatron-core")
     if version != _SUPPORTED_MEGATRON_CORE_VERSION:
         raise RuntimeError(
-            f"GPU-staged Muon supports megatron-core 0.19.0 exactly, found {version}"
+            f"Staged Muon supports megatron-core 0.19.0 exactly, found {version}"
         )
     if mcore_config.use_distributed_optimizer:
         raise ValueError("staged Muon uses official layer-wise ownership, not dist-opt")
@@ -3609,7 +3609,7 @@ def get_megatron_optimizer_with_gpu_staged_muon(
     if any(not param.is_cuda for param in trainable):
         raise ValueError("staged Muon requires CUDA model parameters")
     if len({param.device for param in trainable}) != 1:
-        raise ValueError("staged Muon requires one CUDA device per process")
+        raise ValueError("staged Muon requires a single staging device per process")
     device = trainable[0].device
 
     build_config = copy.copy(mcore_config)
@@ -3645,7 +3645,7 @@ def get_megatron_optimizer_with_gpu_staged_muon(
 
     # MCore 0.19 shards the raw Muon/Adam optimizers before wrapping BF16
     # leaves. The copied build config disables that wrapper so these leaves
-    # expose the official rank-local parameter groups without GPU master state.
+    # expose the official rank-local parameter groups without allocating master state on the device.
     official_bases = list(official.chained_optimizers)
     for base in official_bases:
         if _has_materialized_parameter_state(base):

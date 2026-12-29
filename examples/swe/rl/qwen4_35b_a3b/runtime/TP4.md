@@ -1,9 +1,9 @@
 # Optional Qwen4 TP4 actor
 
-Use the eight-GPU [recipe](../README.md) with two data-parallel replicas and four
-sequence-parallel tensor ranks per replica. The actor uses the same QKV projections,
-normalization, rotary embeddings, gating and output projection as compact QSA. The
-indexed attention kernel can change floating-point rounding and training trajectories.
+Use the [recipe](../README.md) with the D2T4 profile. The actor uses the same QKV
+projections, normalization, rotary embeddings, gating and output projection as compact
+QSA. The indexed attention kernel can change floating-point rounding and training
+trajectories.
 
 ## Installation
 
@@ -13,9 +13,8 @@ indexed attention kernel can change floating-point rounding and training traject
    worker so Bridge can import `examples.swe.rl.qwen4_35b_a3b.runtime.tp4_qsa`.
 1. Build and install the Python package from
    [cuDNN frontend](https://github.com/NVIDIA/cudnn-frontend/tree/9fcfa0e86cff618778fcfb9eb0e96b541dcf2cef)
-   with CUDA 13 and `nvidia-cutlass-dsl[cu13]>=4.8.0` on Blackwell SM100 or SM103. Check
-   the actor environment with
-   `python -c 'from cudnn.ops import qsa_indexed_forward, qsa_indexed_backward'`.
+   with a compatible build of `nvidia-cutlass-dsl>=4.8.0`. Check the actor environment
+   with `python -c 'from cudnn.ops import qsa_indexed_forward, qsa_indexed_backward'`.
 
 ## Actor settings
 

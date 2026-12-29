@@ -1,27 +1,26 @@
 # Qwen4 Arena 3D training
 
-This is the two-stream, non-MTP R3 training profile. It uses eight colocated TP1 SGLang
-workers, a D2T4 actor with EP8, TP4 cuDNN QSA, 32 prompt groups per batch, 12 samples
-per group, token rewards as advantages, and HF saves every five steps. The two pinned
-streams have equal sampling weights. The controller requires both snapshots and reward
-mappings and rejects terminal task failures.
+This is the two-stream, non-MTP R3 training profile. It uses colocated SGLang workers, a
+D2T4 actor with cuDNN QSA, 32 prompt groups per batch, 12 samples per group, token
+rewards as advantages, and HF saves every five steps. The two pinned streams have equal
+sampling weights. The controller requires both snapshots and reward mappings and rejects
+terminal task failures.
 
 ## Prepare an isolated runtime
 
-Use a single eight-GPU Blackwell node with Python 3.12 and CUDA 13. Follow the
-[base runtime](../README.md#runtime) and [TP4 prerequisites](../runtime/TP4.md).
-Provision the following versions before starting Ray. The repository lock alone does not
-supply this GPU stack.
+Use Python 3.12. Follow the [base runtime](../README.md#runtime) and
+[TP4 prerequisites](../runtime/TP4.md). Provision the following versions before starting
+Ray. The repository lock alone does not supply these dependencies.
 
-| Component                                  | Version or revision                                                   |
-| ------------------------------------------ | --------------------------------------------------------------------- |
-| PyTorch, Transformer Engine, FlashInfer    | 2.14.1+cu130, 2.21.0, 0.7.4                                           |
-| Transformers, tokenizers, safetensors      | 5.26.0, 0.23.2, 0.8.0                                                 |
-| SGLang, SGLang Kernel                      | b69214f35e86050e9e7663fefb0836c2b630b323, 0.4.11                      |
-| AWEX                                       | aeec8a87c2ad113fa78cfadef22f33b0a0f5224f                              |
-| Megatron Core, MCore Bridge                | 0.19.0, 1.7.2                                                         |
-| FlashQLA, flash-linear-attention, fla-core | be1dd8e6862cfd6b9a3b86a8de3d4fe380eaacb9, 0.4.2, 0.4.2                |
-| cuDNN frontend                             | 9fcfa0e86cff618778fcfb9eb0e96b541dcf2cef with CUTLASS DSL for CUDA 13 |
+| Component                                  | Version or revision                                       |
+| ------------------------------------------ | --------------------------------------------------------- |
+| PyTorch, Transformer Engine, FlashInfer    | 2.14.1, 2.21.0, 0.7.4                                     |
+| Transformers, tokenizers, safetensors      | 5.26.0, 0.23.2, 0.8.0                                     |
+| SGLang, SGLang Kernel                      | b69214f35e86050e9e7663fefb0836c2b630b323, 0.4.11          |
+| AWEX                                       | aeec8a87c2ad113fa78cfadef22f33b0a0f5224f                  |
+| Megatron Core, MCore Bridge                | 0.19.0, 1.7.2                                             |
+| FlashQLA, flash-linear-attention, fla-core | be1dd8e6862cfd6b9a3b86a8de3d4fe380eaacb9, 0.4.2, 0.4.2    |
+| cuDNN frontend                             | 9fcfa0e86cff618778fcfb9eb0e96b541dcf2cef with CUTLASS DSL |
 
 Use fresh, writable private copies of the installed site packages and SGLang source. Run
 these commands from the repository root. The script first tests all five patches on
@@ -62,9 +61,9 @@ transport capacity before attempting long-context production batches.
 - Supply Arena and logging credentials at runtime as described in the parent recipe.
   Keep them outside the checkout and command line.
 
-Create the view once. The check validates the local paths and imports the GPU
-dependencies without starting a trainer. Start the prepared Ray cluster before invoking
-the training command on its controller.
+Create the view once. The check validates the local paths and imports the dependencies
+without starting a trainer. Start the prepared Ray cluster before invoking the training
+command on its controller.
 
 ```bash
 python "$recipe/model_view.py" "$AREAL_QWEN4_HF_WEIGHTS_ROOT" "$QWEN4_MODEL_PATH" --create
@@ -87,5 +86,5 @@ exercise synthetic checkpoint saves and the two-process CPU preflight. The Bridg
 require the matching MCore Bridge package.
 
 For CPU-only checks run `python -m pytest tests/test_qwen4_arena_3d.py`. These tests use
-synthetic paths and a stub dataset. They do not verify GPU kernels, optimizer steps,
+synthetic paths and a stub dataset. They do not verify kernels, optimizer steps,
 checkpoint export or cluster throughput.

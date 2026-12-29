@@ -10,6 +10,7 @@ from examples.swe import train_swe_rl
 from examples.swe.utils import ArenaStreamConfig
 
 import areal
+from areal.api.alloc_mode import ModelAllocation
 from areal.api.cli_args import SGLangConfig
 from areal.engine import sglang_remote
 
@@ -49,7 +50,8 @@ def test_qwen4_arena_recipe_configures_swe_training_and_rollout(
     assert trainer.train.call_args.kwargs["workflow_kwargs"]["econfig"][
         "arena_recovery_root"
     ] == str(tmp_path / "recovery")
-    assert config.cluster.n_gpus_per_node == 8
+    parallel = ModelAllocation.from_str(config.actor.backend).parallel
+    assert config.cluster.n_gpus_per_node == parallel.world_size
     assert config.actor.weight_update_mode == "awex"
     assert config.actor.gae_timestep_unit == "turn"
     assert config.actor.prox_logp_method == "reuse_train_logp"

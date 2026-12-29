@@ -42,7 +42,7 @@ def test_qwen4_d2t4_swe_config(tmp_path, monkeypatch, replay, cudnn_qsa):
     actor = config.actor
     mg = actor.megatron
     parallel = ModelAllocation.from_str(actor.backend).parallel
-    assert parallel.world_size == config.cluster.n_gpus_per_node == 8
+    assert parallel.world_size == config.cluster.n_gpus_per_node
     assert (parallel.dp_size, parallel.tp_size, parallel.ep_size) == (2, 4, 8)
     assert config.rollout.backend == "sglang:d8t1"
     assert config.train_dataset.batch_size == config.rollout.consumer_batch_size == 16

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the controller of a prepared single-node Ray cluster.
+# Run on the controller of a prepared Ray cluster.
 set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd -P)

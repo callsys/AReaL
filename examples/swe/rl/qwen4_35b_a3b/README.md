@@ -1,33 +1,31 @@
-# Qwen4-35B-A3B Arena SWE on eight GPUs
+# Qwen4-35B-A3B Arena SWE
 
 See the [two-stream Arena 3D recipe](arena_3d/README.md) for the R3 training profile.
 
-Use [D2T4](D2T4.md) for long multimodal trajectories. The actor splits attention across
-four tensor-parallel ranks in each of two data-parallel replicas. Each batch contains 16
-prompt groups. The profile uses staged Adam offload and a static memory fraction of 0.70
-for SGLang. Each rank receives one PPO update request with a 21,600-second timeout. The
-original D8T1 actor in `train.yaml` can exhaust GPU memory on long updates.
+Use [D2T4](D2T4.md) for long multimodal trajectories. Each batch contains 16 prompt
+groups. The profile uses staged Adam offload and a static memory fraction of 0.70 for
+SGLang. Each rank receives one PPO update request with a 21,600-second timeout. The
+original D8T1 actor in `train.yaml` can exhaust memory on long updates.
 
 Both configurations colocate v1 Megatron and SGLang with Ray and AWEX. Each samples 12
 rollouts per prompt and retains the Arena reward filter. The actor applies group
 mean-only normalization, turn-based GAE, token-mean policy loss, and `reuse_train_logp`.
 The saver exports model weights every 20 steps.
 
-The rollout uses eight TP1 SGLang replicas, native multimodal execution, BF16 KV and GDN
-state, Radix Cache, TRT-LLM MHA, FlashInfer GDN, and FlashInfer CUTLASS MoE. Each
-replica schedules up to 64 requests and captures decode graphs with
+The rollout uses SGLang replicas, native multimodal execution, BF16 KV and GDN state,
+Radix Cache, TRT-LLM MHA, FlashInfer GDN, and FlashInfer CUTLASS MoE. Each replica
+schedules up to 64 requests and captures decode graphs with
 `--cuda-graph-max-bs-decode 64`. The number of concurrent full-context requests depends
 on the available KV cache. The forked rollout workers disable expandable segments for
 SGLang's memory saver.
 
 ## Runtime
 
-Use a one-node, eight-GPU Blackwell environment with CUDA 13, Qwen4-capable Transformers
-(5.26.0 in the startup run), PyTorch 2.14.1+cu130, Transformer Engine 2.21.0, FlashInfer
-0.7.4, and SGLang 1.0.1.dev554+gb69214f3 with SGLang Kernel 0.4.11. The compatible GPU
-wheels and compiler toolchain need to be provisioned in that environment. Use an
-isolated environment, since this profile's GPU runtime versions differ from the
-repository's default dependency lock.
+Use an isolated environment with Qwen4-capable Transformers (5.26.0 in the startup run),
+PyTorch 2.14.1, Transformer Engine 2.21.0, FlashInfer 0.7.4, and SGLang
+1.0.1.dev554+gb69214f3 with SGLang Kernel 0.4.11. Provision compatible wheels and a
+compiler toolchain because these versions differ from the repository’s default
+dependency lock.
 
 Each patch in `runtime/` targets one upstream revision.
 
@@ -74,9 +72,8 @@ state contract already implemented by AReaL.
 
 ## Launch
 
-Start or attach to a Ray cluster with eight visible GPUs and a worker Python environment
-that includes the patched runtime. The standard SWE entry point reads the following
-variables.
+Start or attach to a Ray cluster with a worker Python environment that includes the
+patched runtime. The standard SWE entry point reads the following variables.
 
 - `QWEN4_MODEL_PATH` for the Qwen4-35B-A3B checkpoint
 - `AREAL_OUTPUT_ROOT` for training outputs and logs
@@ -96,5 +93,5 @@ python -m examples.swe.train_swe_rl \
 For the D8T1 actor, pass `--config examples/swe/rl/qwen4_35b_a3b/train.yaml`.
 
 Offline tests cover configuration, proxy behavior, route assembly and the optional image
-patch. The combined public runtime still needs an end-to-end eight-GPU check of
-optimizer updates, AWEX synchronization and the 20-step weight export.
+patch. The combined public runtime still needs an end-to-end check of optimizer updates,
+AWEX synchronization and the 20-step weight export.

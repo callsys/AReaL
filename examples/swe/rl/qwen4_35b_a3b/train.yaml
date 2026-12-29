@@ -1,4 +1,4 @@
-# Qwen4-35B-A3B Arena SWE, single-node 8-GPU Megatron and SGLang AWEX.
+# Qwen4-35B-A3B Arena SWE, Megatron and SGLang AWEX.
 experiment_name: qwen4-arena-swe
 trial_name: ${oc.env:QWEN4_TRIAL_NAME,r6}
 seed: 1
@@ -7,7 +7,6 @@ total_train_epochs: 100
 tokenizer_path: ${actor.path}
 cluster:
   n_nodes: 1
-  n_gpus_per_node: 8
   fileroot: ${oc.env:AREAL_OUTPUT_ROOT}
   name_resolve:
     type: nfs

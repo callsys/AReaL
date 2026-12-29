@@ -1,4 +1,4 @@
-# Eight GPUs, with TP4 attention and EP8 MoE on the actor.
+# Long-context actor profile.
 defaults:
   - train
   - _self_

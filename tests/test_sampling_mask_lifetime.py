@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Delayed readers, cancellation and source admission without CUDA or WeftMoE."""
+"""Delayed readers, cancellation and source admission with isolated dependencies."""
 
 import asyncio
 from threading import Condition
@@ -407,7 +407,7 @@ def test_shared_directory_scalar_wait_and_epoch_reuse(ownership, monkeypatch):
 
     owner, producer = ownership
     producer._store = SharedPageWriter(1 << 20)
-    producer.uuid = "same-GPU"
+    producer.uuid = "same-device"
     producer._persisted_until = 1
     reader = object.__new__(SamplingMaskConsumer)
     reader.shared_namespace = shared_namespace()

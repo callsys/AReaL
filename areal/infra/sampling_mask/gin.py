@@ -51,11 +51,11 @@ def load_extension() -> ModuleType:
 
 
 class GinEndpoint:
-    """Single-owner two-peer session; one physical GPU per communicator rank.
+    """Single-owner session for two communicator ranks.
 
     Reserve source windows before inference KV-cache sizing; register when the
     peer connects. The caller bootstraps the peer concurrently and verifies
-    distinct GPU UUIDs before constructing either end.
+    distinct device UUIDs before constructing either end.
     Only descriptors travel over the control plane; this API never sends IDs by
     HTTP, pickle, RTensor, or a host NCCL collective.
     """
@@ -92,7 +92,7 @@ class GinEndpoint:
             or not tensor.is_contiguous()
         ):
             raise ValueError(
-                "GIN transfer needs contiguous uint8 on CPU or the endpoint GPU"
+                "GIN transfer needs contiguous uint8 on CPU or the endpoint device"
             )
         if not 0 < tensor.numel() <= self.slot_bytes:
             raise ValueError("GIN chunk exceeds its registered slot capacity")

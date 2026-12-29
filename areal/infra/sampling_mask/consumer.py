@@ -47,7 +47,7 @@ def control(source: int, nonce: int, path: str, **payload) -> dict:
 
 
 class _UploadSlot:
-    """A bounded packed H2D transfer, reusable once both Python and CUDA are done."""
+    """A bounded packed H2D transfer, reusable once the producer and stream finish."""
 
     def __init__(self, device):
         self.host = torch.empty(UPLOAD_SLOT_BYTES, dtype=torch.uint8, pin_memory=True)
@@ -310,7 +310,7 @@ class SamplingMaskConsumer:
         resolved = self._resolve(inputs, labels, versions) if self.world > 1 else None
 
         def assemble_and_upload():
-            # GIN at TP=1 may also stage CUDA tensors. Ordering its work on the
+            # GIN at TP=1 may also stage tensors. Ordering its work on the
             # private stream keeps its synchronizations off the compute stream.
             with torch.cuda.device(self.device), torch.cuda.stream(self._upload.stream):
                 parts = (
@@ -339,7 +339,7 @@ class SamplingMaskConsumer:
         for owner, uuid in enumerate(self.uuids):
             if uuid != info["uuid"]:
                 return RowStore(CACHE_BYTES), owner
-        raise ValueError("GIN needs a distinct GPU in the actor TP group")
+        raise ValueError("GIN needs a distinct device in the actor TP group")
 
     def _resolve(self, inputs, labels, versions):
         """Resolve CPU token references after packing/CP/layout conversion."""

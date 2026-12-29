@@ -6,7 +6,6 @@ tokenizer_path: ${actor.path}
 
 cluster:
   n_nodes: 2
-  n_gpus_per_node: 8
   fileroot: ${oc.env:AREAL_FILEROOT}
   name_resolve:
     type: nfs

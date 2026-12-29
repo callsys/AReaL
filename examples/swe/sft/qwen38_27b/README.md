@@ -1,16 +1,15 @@
 # Qwen3.8-27B multimodal SFT on Ray
 
-Run three optimizer steps with Megatron on two eight-GPU nodes. Each node holds one
-tensor-parallel replica (TP8), and the two replicas train on different examples (DP2).
-The model consumes image patches with the vision encoder and projector frozen. The
-language head computes loss in chunks of 1,024 tokens.
+Run three optimizer steps with Megatron. Tensor-parallel replicas train on different
+examples. The model consumes image patches with the vision encoder and projector frozen.
+The language head computes loss in chunks of 1,024 tokens.
 
 ## Inputs
 
 Use a Qwen3.8-27B checkpoint with its tokenizer and image processor and a matching
-Megatron Bridge implementation. Install the same AReaL checkout and GPU training
-environment on both nodes. The checkout, checkpoint, dataset and writable output
-directory must be visible at identical absolute paths.
+Megatron Bridge implementation. Install the same AReaL checkout and training environment
+on all workers. The checkout, checkpoint, dataset and writable output directory must be
+visible at identical absolute paths.
 
 Prepare a Hugging Face `Dataset` with one complete conversation per row, using the
 checkpoint's processor and assistant-generation template. Keep images in conversation
@@ -34,10 +33,10 @@ incomplete batch. A global batch of two supplies one conversation to each DP rep
 
 ## Launch
 
-Start Ray on the two nodes with their training environment active. For example, run
-`ray start --head --port=6379 --num-gpus=8` on the head, then
-`ray start --address="$HEAD_IP:6379" --num-gpus=8` on the second node. On the head,
-confirm that `ray status` shows both nodes and 16 GPUs, then run from the checkout:
+Start Ray with the training environment active. Run `ray start --head --port=6379` on
+the head and `ray start --address="$HEAD_IP:6379"` on the worker. Confirm that
+`ray status` shows enough resources for the configured allocation, then run from the
+checkout:
 
 ```bash
 export MODEL_PATH=/shared/models/qwen38-27b

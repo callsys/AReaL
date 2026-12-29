@@ -2,7 +2,7 @@
 
 import pytest
 
-from areal.engine.megatron_utils.gpu_staged_muon import merge_muon_checkpoint_metadata
+from areal.engine.megatron_utils.staged_muon import merge_muon_checkpoint_metadata
 
 
 def _metadata(rank: int) -> dict:

@@ -90,11 +90,6 @@ from areal.engine.megatron_utils.bailing_v3 import (
 from areal.engine.megatron_utils.checkpointer import MegatronCheckpointManager
 from areal.engine.megatron_utils.deterministic import set_deterministic_algorithms
 from areal.engine.megatron_utils.fp8 import FP8BlockwiseTensorHelper
-from areal.engine.megatron_utils.gpu_staged_muon import (
-    GPUStagedMuonConfig,
-    get_megatron_optimizer_with_dist_muon,
-    get_megatron_optimizer_with_gpu_staged_muon,
-)
 from areal.engine.megatron_utils.gpu_staged_optimizer import (
     GPUStagedAdamWConfig,
     get_megatron_optimizer_with_gpu_staged_adamw,
@@ -122,6 +117,11 @@ from areal.engine.megatron_utils.packed_context_parallel import (
 )
 from areal.engine.megatron_utils.pipeline_parallel import (
     configure_pipeline_layer_splits,
+)
+from areal.engine.megatron_utils.staged_muon import (
+    GPUStagedMuonConfig,
+    get_megatron_optimizer_with_dist_muon,
+    get_megatron_optimizer_with_gpu_staged_muon,
 )
 from areal.engine.megatron_utils.transport import (
     nonempty_microbatch_target,

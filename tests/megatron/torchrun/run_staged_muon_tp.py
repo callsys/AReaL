@@ -13,7 +13,7 @@ import torch
 import torch.distributed as dist
 from megatron.core.optimizer.emerging_optimizers import TensorParallelMuon
 
-from areal.engine.megatron_utils.gpu_staged_muon import (
+from areal.engine.megatron_utils.staged_muon import (
     GPUStagedMuon,
     GPUStagedMuonConfig,
 )

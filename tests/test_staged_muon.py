@@ -9,15 +9,15 @@ import pytest
 import torch
 from megatron.core.optimizer.emerging_optimizers import TensorParallelMuon
 
-from areal.engine.megatron_utils.gpu_staged_muon import (
+from areal.engine.megatron_utils.gpu_staged_optimizer import (
+    GPUStagedAdamW,
+    GPUStagedAdamWConfig,
+)
+from areal.engine.megatron_utils.staged_muon import (
     GPUStagedMuon,
     GPUStagedMuonConfig,
     _validate_muon_parallel_topology,
     _validate_official_ownership,
-)
-from areal.engine.megatron_utils.gpu_staged_optimizer import (
-    GPUStagedAdamW,
-    GPUStagedAdamWConfig,
 )
 
 
@@ -101,8 +101,8 @@ def test_muon_and_scalar_adamw_state_schemas_are_isolated() -> None:
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is required")
-def test_muon_gpu_residency_is_bounded_by_max_unit_not_total_state() -> None:
-    """More owner matrices grow only CPU slabs, not resident CUDA slots."""
+def test_muon_staging_residency_is_bounded_by_max_unit_not_total_state() -> None:
+    """More owner matrices grow only CPU slabs, not resident staging slots."""
     observed_staging = []
     observed_cpu_state = []
     observed_optimizer_peak_bytes = []

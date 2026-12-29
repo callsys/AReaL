@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""MCore DP-shard parity for GPU-staged AdamW."""
+"""MCore DP-shard parity for staged AdamW."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ _WORKER = "tests/megatron/torchrun/run_gpu_staged_adamw_dp.py"
 def test_gpu_staged_adamw_matches_mcore_dp2_shards(tmp_path_factory) -> None:
     """A parameter crossing the DP boundary matches native full AdamW."""
     if current_platform.device_count() < 2:
-        pytest.skip("staged AdamW DP parity requires 2 GPUs")
+        pytest.skip("insufficient resources for the requested process group")
     output = tmp_path_factory.mktemp("gpu_staged_adamw_dp") / "result.txt"
     port = find_free_ports(1)[0]
     env = os.environ.copy()

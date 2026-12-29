@@ -963,9 +963,9 @@ class AwexSchedulerPlugin:
 
         receiver = self._require_receiver()
 
-        # Transfer ranks are dense process coordinates, while physical GPU IDs
+        # Transfer ranks are dense process coordinates, while physical device IDs
         # are only used for device pairing and MetaServer keys. The launcher
-        # supplies the server's dense node-local base when GPU visibility is
+        # supplies the server's dense node-local base when device visibility is
         # isolated or non-contiguous.
         gpu_id = self._logical_gpu_id()
         physical_gpu_id = self._physical_gpu_id()

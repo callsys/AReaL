@@ -40,7 +40,7 @@ IS_SGLANG_INSTALLED = is_available("sglang")
             "CUDA_VISIBLE_DEVICES",
         ),
         (
-            {"CUDA_VISIBLE_DEVICES": "GPU-a,GPU-b"},
+            {"CUDA_VISIBLE_DEVICES": "slot-a,slot-b"},
             2,
             2,
             0,
@@ -111,7 +111,7 @@ def test_resolve_colocated_base_gpu_id_supports_scheduler_device_namespaces(
 def test_resolve_colocated_base_gpu_id_rejects_invalid_namespaces(
     env, gpus_per_server, fallback, error
 ) -> None:
-    """Invalid colocated GPU namespaces fail before SGLang starts."""
+    """Invalid colocated device namespaces fail before SGLang starts."""
     from areal.engine.sglang_remote import _resolve_colocated_base_gpu_id
 
     with pytest.raises(ValueError, match=error):

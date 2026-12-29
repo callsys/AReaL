@@ -1715,12 +1715,11 @@ class MegatronEngine(TrainEngine):
                 forward_only=False,
             )
 
-        released_storages, released_bytes = activation_tracker.release()
+        released_storages, _ = activation_tracker.release()
         if released_storages:
             self.logger.debug(
-                "Released %d retained Megatron/TE activation storages (%.3f GiB)",
+                "Released %d retained Megatron/TE activation storages",
                 released_storages,
-                released_bytes / 1024**3,
             )
 
         # Step 4: Optimizer step

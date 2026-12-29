@@ -34,14 +34,14 @@ python examples/tau3/train.py \
   actor.enable_tree_training=true actor.pad_to_maximum=true
 ```
 
-The supplied model path, available GPU memory, and inference topology must match the
-parent Qwen3.5 configuration. The training and simulated-user models are independent;
-the user service is needed only when `solo_mode: false`.
+The supplied model path must match the parent Qwen3.5 configuration. The training and
+simulated-user models are independent; the user service is needed only when
+`solo_mode: false`.
 
 For a two-step performance comparison, use `dapo-math_grpo_qwen3_5_tau3_perf.yaml`. It
 retains the four-task, two-sample workload and raises the generation and request limits
 to 20,480 and 32,767 tokens respectively, with a 2,048-token dataset input limit. Run
-both modes with the same model, service, and hardware:
+both modes with the same model, service, and runtime:
 
 ```bash
 python examples/tau3/train.py \
@@ -54,16 +54,15 @@ python examples/tau3/train.py \
   actor.enable_tree_training=true actor.pad_to_maximum=true
 ```
 
-### Eight-GPU airline run on 2026-10-02
+### Airline run on 2026-10-02
 
-Qwen3.5-35B-A3B-Base used the allocation in the parent configuration on eight L20X GPUs.
-The external simulated user used `gpt-6-luna`; airline ran in standard mode
-(`solo_mode: false`). Both runs requested three updates with seed 1. The baseline
-completed two; its third update stopped before model execution because five real
-microbatches on one DP rank required two transport dummies while other ranks had seven.
-MoE rejects that padding to protect auxiliary gradients. HARTS completed all three
-updates. The published performance config above now limits the run to the two-update
-comparison window.
+Qwen3.5-35B-A3B-Base used the allocation in the parent configuration. The external
+simulated user used `gpt-6-luna`; airline ran in standard mode (`solo_mode: false`).
+Both runs requested three updates with seed 1. The baseline completed two; its third
+update stopped before model execution because five real microbatches on one DP rank
+required two transport dummies while other ranks had seven. MoE rejects that padding to
+protect auxiliary gradients. HARTS completed all three updates. The published
+performance config above now limits the run to the two-update comparison window.
 
 | Mode     | Step | Mean prompt / generated tokens | Original actor tokens | Tree ratio | Rollout | Actor update |    AWEX |
 | -------- | ---: | -----------------------------: | --------------------: | ---------: | ------: | -----------: | ------: |
@@ -101,7 +100,7 @@ up to 3,600 seconds for each multistep simulation; the smaller runs retain the
 
 ### Ten-step airline reference run
 
-On one eight-L20X node, the baseline (`tau3-stress-baseline-20261003-r3`) and HARTS
+The baseline (`tau3-stress-baseline-20261003-r3`) and HARTS
 (`tau3-stress-harts-20261006-r8`) each completed 10 updates with the pressure
 configuration. Both kept 1,024-token chunked LM-head loss. Excluding step 1 compilation,
 the native StatsLogger tables report:

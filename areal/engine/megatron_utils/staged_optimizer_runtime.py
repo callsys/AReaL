@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Shared bounded-CUDA runtime for CPU-authoritative optimizers."""
+"""Shared staging runtime for CPU-authoritative optimizers."""
 
 from __future__ import annotations
 

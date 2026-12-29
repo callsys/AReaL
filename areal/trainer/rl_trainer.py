@@ -1184,10 +1184,10 @@ class PPOTrainer:
                     global_step=global_step,
                 )
 
-            # Actor statistics contain detached per-token CUDA clones until
+            # Actor statistics contain detached per-token clones until
             # export(reset=True).  In AWEX colocation those clones otherwise
             # survive through weight exchange and overlap SGLang's resumed
-            # weights by several GiB.  Aggregate them to Python scalars before
+            # weights.  Aggregate them to Python scalars before
             # the ownership handoff, then carry the scalars to the normal
             # end-of-step commit point.  A post-exchange export still collects
             # controller/update timing recorded after this boundary.

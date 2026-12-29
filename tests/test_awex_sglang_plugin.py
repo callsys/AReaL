@@ -287,12 +287,12 @@ def test_transfer_rank_uses_dense_base_for_noncontiguous_devices(monkeypatch):
     ranks = [
         _resolve_transfer_rank(
             infer_world_size=8,
-            gpu_id=gpu_id,
+            gpu_id=local_index,
             node_id=0,
             nnodes=1,
             instance_world_size=2,
         )
-        for gpu_id in range(2)
+        for local_index in range(2)
     ]
 
     assert ranks == [2, 3]
@@ -326,7 +326,7 @@ def test_physical_gpu_id_uses_noncontiguous_visible_device(monkeypatch):
 
 @pytest.mark.parametrize("node_id", [0, 1])
 def test_receiver_init_isolated_tp_servers_register_unique_ranks(monkeypatch, node_id):
-    """Each colocated GPU gets one transfer rank across isolated TP servers."""
+    """Each colocated device gets one transfer rank across isolated TP servers."""
     import awex.meta.meta_server as meta_server
 
     monkeypatch.delenv("AWEX_TRANSFER_RANK", raising=False)
@@ -340,12 +340,12 @@ def test_receiver_init_isolated_tp_servers_register_unique_ranks(monkeypatch, no
     monkeypatch.setattr(meta_server, "MetaServerClient", lambda *args: client)
     registrations = []
 
-    for first_gpu in range(0, 8, 2):
-        monkeypatch.setenv("AWEX_TRANSFER_RANK_BASE", str(first_gpu))
-        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", f"{first_gpu},{first_gpu + 1}")
-        for logical_gpu in range(2):
+    for first_index in range(0, 8, 2):
+        monkeypatch.setenv("AWEX_TRANSFER_RANK_BASE", str(first_index))
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", f"{first_index},{first_index + 1}")
+        for logical_index in range(2):
             scheduler = SimpleNamespace(
-                gpu_id=logical_gpu,
+                gpu_id=logical_index,
                 server_args=SimpleNamespace(tp_size=2, pp_size=1),
             )
             plugin = AwexSchedulerPlugin(scheduler)

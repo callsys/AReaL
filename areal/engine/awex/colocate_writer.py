@@ -49,7 +49,7 @@ def _pack_tensors_for_cuda_ipc(
     limit after adding the next tensor.  The redundant allocation doubles the
     transient pressure and makes it much more likely that the eventual export
     occupies a split training segment.  CUDA IPC exports the whole segment, so
-    one live payload can pin tens of GiB of inactive splits.
+    one live payload can pin inactive splits.
 
     Plan groups first, allocate each flat destination exactly once, and copy
     shaped source views directly into it.  Grouping by dtype preserves AWEX's
@@ -463,7 +463,7 @@ class AwexWeightPublisher:
 
         group_shared = [t.share_memory_() for t in group_tensors]
         # Keep the producer storage alive until *all* readers complete their
-        # full update lifecycle.  Releasing it after the early per-GPU ack puts
+        # full update lifecycle.  Releasing it after the early reader ack puts
         # the storage into CudaIPCSentDataLimbo while readers can still hold a
         # mapping, which is exactly the actor residue this path must avoid.
         self._pending_ipc_export = (group_tensors, group_shared)
@@ -546,8 +546,6 @@ class AwexWeightPublisher:
         # final engine set is the first point at which every reader has returned
         # from its full lifecycle.  Drop the still-live producer tensors here,
         # after peer mappings are closed, so they bypass CudaIPCSentDataLimbo.
-        allocated_before = torch.cuda.memory_allocated()
-        reserved_before = torch.cuda.memory_reserved()
         if self._pending_ipc_export is None:
             raise RuntimeError("CUDA IPC export disappeared before final completion")
         self._pending_ipc_export = None
@@ -556,18 +554,7 @@ class AwexWeightPublisher:
         torch.cuda.synchronize()
         torch.cuda.ipc_collect()
         torch.cuda.empty_cache()
-        allocated_after = torch.cuda.memory_allocated()
-        reserved_after = torch.cuda.memory_reserved()
-        logger.info(
-            "Final CUDA IPC cleanup: rank=%d device=%d "
-            "allocated=%.3f->%.3f GiB reserved=%.3f->%.3f GiB",
-            dist.get_rank(self._engine.cpu_group),
-            torch.cuda.current_device(),
-            allocated_before / 1024**3,
-            allocated_after / 1024**3,
-            reserved_before / 1024**3,
-            reserved_after / 1024**3,
-        )
+        logger.info("Completed IPC cleanup")
 
         if dist.get_rank() == 0:
             self._meta_server_client.delete_if_exists("finished_weights_update_engines")

@@ -47,7 +47,7 @@ def _resolve_colocated_base_gpu_id(
     gpus_per_server: int,
     fallback_base_gpu_id: int,
 ) -> tuple[int, str]:
-    """Resolve SGLang's logical base GPU for a colocated worker.
+    """Resolve SGLang's logical base device for a colocated worker.
 
     Schedulers normally isolate each worker with their device visibility
     variable. In that namespace the first assigned device is always logical
@@ -526,20 +526,12 @@ class SGLangBackend:
         if awex_gpus_per_server is not None:
             fallback_base_gpu_id = int(server_args.get("base_gpu_id", 0))
             awex_transfer_rank_base = fallback_base_gpu_id
-            base_gpu_id, source = _resolve_colocated_base_gpu_id(
+            base_gpu_id, _ = _resolve_colocated_base_gpu_id(
                 os.environ,
                 int(awex_gpus_per_server),
                 fallback_base_gpu_id,
             )
             server_args["base_gpu_id"] = base_gpu_id
-            logger.info(
-                "AWEX colocate base_gpu_id=%s resolved from %s "
-                "(gpus_per_server=%s, requested=%s)",
-                base_gpu_id,
-                source,
-                awex_gpus_per_server,
-                fallback_base_gpu_id,
-            )
         cmd = SGLangConfig.build_cmd_from_args(server_args)
         _env = self.build_server_env(os.environ)
         _env.setdefault("PYTHONFAULTHANDLER", "1")

@@ -504,7 +504,7 @@ class RolloutController:
             ]
             await asyncio.gather(*tasks)
         else:
-            # Separation path: each rollout server gets isolated GPUs. Ordinary
+            # Separation path: each rollout server runs in isolation. Ordinary
             # servers use the collective launch; workers discover their address
             # through name_resolve. AWEX also needs a unique rank base per server.
             if server_args.get("awex_colocate_mode"):

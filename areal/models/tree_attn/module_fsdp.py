@@ -36,7 +36,7 @@ _flex_attention = torch.compile(
     options=_TORCH_COMPILE_OPTIONS,
 )
 # Dynamic compilation fuses block classification without materializing an
-# int64 N×N reduction. At 64k tokens that temporary alone would need 32 GiB.
+# int64 N×N reduction.
 _compiled_create_block_mask = torch.compile(create_block_mask, dynamic=True)
 logger.info("Using block mask in flex attention, block size: %d", BLOCK_SIZE)
 

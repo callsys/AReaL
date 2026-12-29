@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""CPU-resident AdamW state with bounded GPU staging for Megatron-Core."""
+"""CPU-resident AdamW state with bounded staging for Megatron-Core."""
 
 from __future__ import annotations
 
@@ -158,7 +158,7 @@ def validate_managed_adamw_param_group(
 
 @dataclass(frozen=True)
 class GPUStagedAdamWConfig:
-    """Internal GPU staging configuration for CPU-resident AdamW."""
+    """Internal staging configuration for CPU-resident AdamW."""
 
     buffer_count: int = 2
     bucket_size_mb: float = 128.0
@@ -256,15 +256,15 @@ class GPUStagedAdamW(torch.optim.AdamW):
         **kwargs: Any,
     ) -> None:
         if not adam_w_mode:
-            raise ValueError("GPU-staged optimizer only supports decoupled AdamW")
+            raise ValueError("staged optimizer only supports decoupled AdamW")
         if not master_weights or not use_decoupled_grad:
             raise ValueError(
-                "GPU-staged AdamW requires precision-aware master weights and grads"
+                "staged AdamW requires precision-aware master weights and grads"
             )
         state_dtypes = (master_weight_dtype, exp_avg_dtype, exp_avg_sq_dtype)
         if any(dtype is not torch.float32 for dtype in state_dtypes):
             raise ValueError(
-                "GPU-staged AdamW currently requires FP32 master and moment slabs"
+                "staged AdamW currently requires FP32 master and moment slabs"
             )
         unsupported_enabled = {
             name: kwargs.pop(name)
@@ -283,7 +283,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
         ):
             kwargs.pop(ignored, None)
         if kwargs:
-            raise TypeError(f"unexpected GPU-staged AdamW arguments: {sorted(kwargs)}")
+            raise TypeError(f"unexpected staged AdamW arguments: {sorted(kwargs)}")
 
         super().__init__(
             params,
@@ -351,7 +351,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
         # in the final param groups, so those fields remain intentionally opaque.
         del metadata
         if self._bound:
-            raise RuntimeError("GPU-staged AdamW is already bound")
+            raise RuntimeError("staged AdamW is already bound")
         if len(param_groups) != len(self.param_groups):
             raise ValueError("bound parameter groups do not match optimizer groups")
         self.param_groups = param_groups
@@ -363,7 +363,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
             group.setdefault("step", 0)
             for param in group["params"]:
                 if not param.is_cuda:
-                    raise ValueError("GPU-staged AdamW parameters must be CUDA tensors")
+                    raise ValueError("staged AdamW parameters must be CUDA tensors")
                 devices.add(param.device)
                 layouts.append(
                     _ParamLayout(param, group_index, total_numel, param.numel())
@@ -596,7 +596,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
             raise RuntimeError("bind_owned_params() must be called before step()")
         if self._runtime.checkpoint_load_error is not None:
             raise RuntimeError(
-                "GPU-staged AdamW is unavailable after a failed checkpoint load"
+                "staged AdamW is unavailable after a failed checkpoint load"
             ) from self._runtime.checkpoint_load_error
         loss = closure() if closure is not None else None
         if not self._units:
@@ -617,11 +617,8 @@ class GPUStagedAdamW(torch.optim.AdamW):
 
     def offload_to_cpu(self) -> None:
         self.drain()
-        # The CPU slabs are authoritative between steps.  Keeping the bounded
-        # CUDA staging slots alive while AWEX hands the device to rollout only
-        # wastes colocation headroom (2 GiB with the default 2 x 128 MiB x 4
-        # tensors).  Streams/events are slot-owned as well, so dropping the
-        # slots releases the complete staging runtime.
+        # CPU slabs own the state between steps. Release each staging slot
+        # together with its streams and events before rollout.
         self._runtime.release_slots()
 
     def restore_from_cpu(self) -> None:
@@ -632,13 +629,13 @@ class GPUStagedAdamW(torch.optim.AdamW):
         self._runtime.restore_slots(capacity=capacity, device=device)
 
     def prepare_checkpoint_save(self) -> None:
-        """Drain GPU staging before synchronous DCP reads the CPU slabs."""
+        """Drain staging before synchronous DCP reads the CPU slabs."""
         if self._runtime.checkpoint_load_error is not None:
             raise RuntimeError(
                 "cannot save after a failed checkpoint load; restart and recover"
             ) from self._runtime.checkpoint_load_error
         if not self._bound or self.cpu_slabs is None:
-            raise RuntimeError("GPU-staged AdamW must be bound before checkpoint save")
+            raise RuntimeError("staged AdamW must be bound before checkpoint save")
         self.drain()
         if self.cuda_state_numel != 0:
             raise RuntimeError("staged optimizer checkpoint source contains CUDA state")
@@ -651,7 +648,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
                 "checkpoint load already failed; restart the process to recover"
             ) from self._runtime.checkpoint_load_error
         if not self._bound:
-            raise RuntimeError("GPU-staged AdamW must be bound before checkpoint load")
+            raise RuntimeError("staged AdamW must be bound before checkpoint load")
         self.drain()
 
     def complete_checkpoint_load(self) -> None:
@@ -666,7 +663,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
     def reset_from_model_params(self) -> None:
         """Rebuild masters and clear moments after a model-only checkpoint load."""
         if not self._bound or self.cpu_slabs is None:
-            raise RuntimeError("GPU-staged AdamW must be bound before state reset")
+            raise RuntimeError("staged AdamW must be bound before state reset")
         slots_were_released = not self._slots
         if slots_were_released:
             self.restore_from_cpu()
@@ -750,7 +747,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
                 "unbound optimizer state must contain state and param_groups"
             )
         if state_dict["state"]:
-            raise RuntimeError("unbound GPU-staged AdamW cannot load tensor state")
+            raise RuntimeError("unbound staged AdamW cannot load tensor state")
         loaded_groups = state_dict["param_groups"]
         if not isinstance(loaded_groups, (list, tuple)) or len(loaded_groups) != len(
             self.param_groups
@@ -789,7 +786,7 @@ class GPUStagedAdamW(torch.optim.AdamW):
         if set(state_dict) != expected_top:
             raise KeyError("optimizer checkpoint top-level fields do not match")
         if self.cpu_slabs is None:
-            raise RuntimeError("GPU-staged AdamW must be bound before state load")
+            raise RuntimeError("staged AdamW must be bound before state load")
         loaded_groups_value = state_dict["param_groups"]
         if not isinstance(loaded_groups_value, (list, tuple)):
             raise TypeError("optimizer param_groups must be a list or tuple")
@@ -895,7 +892,7 @@ def _check_megatron_compatibility() -> None:
     version = importlib.metadata.version("megatron-core")
     if version != _SUPPORTED_MEGATRON_CORE_VERSION:
         raise RuntimeError(
-            "GPU-staged AdamW compatibility layer supports megatron-core "
+            "staged AdamW compatibility layer supports megatron-core "
             f"{_SUPPORTED_MEGATRON_CORE_VERSION}, found {version}"
         )
 
@@ -986,9 +983,9 @@ def get_megatron_optimizer_with_gpu_staged_adamw(
     if mismatches:
         raise ValueError(f"incompatible Megatron optimizer config: {mismatches}")
     if getattr(mcore_config, "optimizer_cuda_graph", False):
-        raise ValueError("GPU-staged AdamW does not support optimizer CUDA graphs")
+        raise ValueError("staged AdamW does not support optimizer CUDA graphs")
     if getattr(mcore_config, "fp8_recipe", None) is not None:
-        raise ValueError("GPU-staged AdamW first stage supports BF16 without FP8")
+        raise ValueError("staged AdamW first stage supports BF16 without FP8")
 
     import megatron.core.optimizer as mcore_optimizer
 

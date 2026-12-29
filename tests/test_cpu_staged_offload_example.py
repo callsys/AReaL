@@ -52,7 +52,7 @@ def test_example_uses_core_staged_optimizer_config(
 
     assert config_path.endswith(filename)
     assert config.actor.path == config.tokenizer_path == str(tmp_path / "model")
-    assert allocation.parallel.world_size == 8
+    assert allocation.parallel.world_size == config.cluster.n_gpus_per_node
     assert config.actor.megatron.cpu_staged_offload.enabled is True
     assert config.actor.megatron.cpu_staged_offload.buffer_count == 2
     assert config.actor.megatron.cpu_staged_offload.bucket_size_mb == 128

@@ -916,25 +916,25 @@ class FP8EngineConfig:
 
 @dataclass
 class CPUStagedOffloadConfig:
-    """Bounded GPU staging for CPU-resident Megatron optimizer state."""
+    """Bounded staging for CPU-resident Megatron optimizer state."""
 
     enabled: bool = field(
         default=False,
         metadata={
             "help": (
                 "Keep optimizer state in pinned CPU memory and stream bounded "
-                "update units through GPU staging buffers. The optimizer algorithm "
+                "update units through staging buffers. The optimizer algorithm "
                 "is selected independently by optimizer.type. Megatron only."
             )
         },
     )
     buffer_count: int = field(
         default=2,
-        metadata={"help": "Number of reusable GPU optimizer staging buffers."},
+        metadata={"help": "Number of reusable optimizer staging buffers."},
     )
     bucket_size_mb: float = field(
         default=128.0,
-        metadata={"help": "Maximum size in MiB of one GPU optimizer staging unit."},
+        metadata={"help": "Maximum size in MiB of one optimizer staging unit."},
     )
 
     def __post_init__(self) -> None:
@@ -988,7 +988,7 @@ class MegatronEngineConfig:
         metadata={
             "help": (
                 "Keep the selected optimizer's state CPU-resident and use bounded "
-                "GPU staging buffers for optimizer steps."
+                "staging buffers for optimizer steps."
             )
         },
     )

@@ -87,7 +87,7 @@ class OptimizerResidencyPlan:
 def build_optimizer_residency_plan(
     optimizer: Any | None,
 ) -> OptimizerResidencyPlan:
-    """Classify leaves as managed staged state or ordinary GPU state."""
+    """Classify leaves as managed staged state or ordinary optimizer state."""
     entries: list[OptimizerResidencyEntry] = []
     for leaf in iter_megatron_optimizer_leaves(optimizer):
         base_optimizer = getattr(leaf, "optimizer", leaf)
@@ -117,7 +117,7 @@ def checkpoint_awex_residency(
         leased_tags.append("weights")
     if with_optimizer and "optimizer" in released_tags and plan.has_ordinary_optimizers:
         # Managed slabs are already the authoritative checkpoint source.
-        # Ordinary optimizer state must return to its normal GPU layout before
+        # Ordinary optimizer state must return to its normal layout before
         # MCore constructs and loads its sharded checkpoint state.
         leased_tags.append("optimizer")
     if leased_tags:

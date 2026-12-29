@@ -829,7 +829,7 @@ class AwexMegatronAdapter(AwexTrainingAdapter):
         )
 
     def _reload_optimizer_states(self) -> None:
-        """Restore managed buffers and ordinary optimizer state to GPU."""
+        """Restore managed buffers and ordinary optimizer state."""
         plan = self._optimizer_residency_plan
         if plan is None:
             return
@@ -918,4 +918,4 @@ class AwexMegatronAdapter(AwexTrainingAdapter):
                     if buf.param_data.storage().size() == 0:
                         raise RuntimeError("MCore param_data storage was not restored")
                     count += 1
-        logger.info("Reloaded %d MCore flat parameter buffers to GPU", count)
+        logger.info("Reloaded %d MCore flat parameter buffers", count)

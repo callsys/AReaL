@@ -123,7 +123,7 @@ DYNAMIC_NEW = """\
 """
 
 _PATCHES = {
-    # SGLang 0.5.20 with the B300 FP32 GDN verify patch.
+    # SGLang 0.5.20 with the FP32 GDN verify patch.
     "d7c4837f2f04bfdd6d6e7afd0b5f6824b9a19a5d8c6220ee9eda370061b57df5": (
         DYNAMIC_OLD,
         DYNAMIC_NEW,

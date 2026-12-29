@@ -2,9 +2,9 @@
 """Registration tests plus opt-in execution of upstream sampler/plugin contracts.
 
 Set AREAL_TEST_SGLANG_SOURCES to a directory containing v<version>/srt source
-snapshots to run the three-version contract matrix without installing GPU stacks.
+snapshots to run the three-version contract matrix without installing the full runtime.
 These tests execute upstream factories/hooks with CPU stand-ins for the runtime;
-they are not a substitute for full SGLang GPU integration tests.
+they are not a substitute for full SGLang integration tests.
 """
 
 import ast
@@ -98,7 +98,7 @@ def install_module(monkeypatch, name, **attributes):
 
 @pytest.fixture(params=["0.5.10.post1", "0.5.19", "0.5.20"])
 def upstream_runtime(request, monkeypatch):
-    """Execute real upstream registry, constructor and hooks, isolating GPU deps."""
+    """Execute real upstream registry, constructor and hooks, isolating runtime deps."""
     installed = request.param
     source_root = os.environ.get("AREAL_TEST_SGLANG_SOURCES")
     if not source_root:

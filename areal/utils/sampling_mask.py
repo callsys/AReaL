@@ -287,7 +287,7 @@ def estimate_mask_memory(
     upload_slot_bytes: int = 0,
     host_page_slack_bytes: int = 0,
 ) -> dict[str, int]:
-    """Conservative preflight bound, including packed host and unpacked GPU data.
+    """Conservative preflight bound, including packed host and unpacked device data.
 
     There is no implicit top-k cap. Without one, use the whole vocabulary bound.
     DP shards are estimated with ceiling division; callers must separately budget

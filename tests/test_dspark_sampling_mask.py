@@ -83,7 +83,7 @@ def test_dspark_target_matches_full_vocab_joint_and_decode():
 
 
 @pytest.mark.skipif(
-    not torch.cuda.is_available(), reason="DSpark chain kernel requires CUDA"
+    not torch.cuda.is_available(), reason="DSpark chain kernel is unavailable"
 )
 @pytest.mark.parametrize("reject", [True, False])
 @pytest.mark.parametrize("k", [4, 2049])
@@ -124,7 +124,7 @@ def test_dspark_sparse_final_draw(reject, k):
 
 
 @pytest.mark.skipif(
-    not torch.cuda.is_available(), reason="DSpark chain kernel requires CUDA"
+    not torch.cuda.is_available(), reason="DSpark chain kernel is unavailable"
 )
 def test_dspark_accept_replacement_bonus_and_visible_commits(dspark_runtime):
     from sglang.kernels.ops.speculative.dspark.dspark_verify_window import (
@@ -187,7 +187,7 @@ def test_dspark_accept_replacement_bonus_and_visible_commits(dspark_runtime):
 
 
 @pytest.mark.skipif(
-    not torch.cuda.is_available(), reason="DSpark chain kernel requires CUDA"
+    not torch.cuda.is_available(), reason="DSpark chain kernel is unavailable"
 )
 def test_dspark_capped_verified_prefix_keeps_next_accepted_token(dspark_runtime):
     from areal.engine.sglang_dspark_worker import accept_joint_chain

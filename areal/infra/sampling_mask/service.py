@@ -28,7 +28,7 @@ CACHE_BYTES = 30_000_000_000
 
 
 class MaskProducer:
-    """Own source rows until acknowledged; no GPU history grows with rollout length.
+    """Own source rows until acknowledged; staging stays bounded as rollouts grow.
 
     Registered-window storage is allocated during sampler construction, before
     SGLang model/KV-cache sizing. Communicator registration occurs once its actor
@@ -300,9 +300,7 @@ class MaskProducer:
         if path == "/connect":
             peer = request["peer"]
             if peer == self.uuid:
-                raise ValueError(
-                    "GIN communicator peers must use distinct physical GPUs"
-                )
+                raise ValueError("GIN communicator peers must use distinct devices")
             with self._session_lock:
                 if peer in self._sessions:
                     raise ValueError("Sampling-mask peer session already registered")

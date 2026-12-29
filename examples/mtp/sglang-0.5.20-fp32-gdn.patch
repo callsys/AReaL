@@ -6,7 +6,7 @@
 
 +    # FlashInfer 0.6.18 supports indexed FP32 GDN decode and fixed-width DSpark verification.
 +    allow_fp32_gdn = (
-+        os.environ.get("AREAL_B300_FLASHINFER_FP32_GDN") == "1"
++        os.environ.get("AREAL_FLASHINFER_FP32_GDN") == "1"
 +        and decode == "flashinfer"
 +        and cfg.mamba_ssm_dtype == "float32"
 +        and (

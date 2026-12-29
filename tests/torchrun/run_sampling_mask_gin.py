@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run on two distinct GPUs: torchrun --nproc_per_node=2 this_file.py."""
+"""Run the peer transfer test with torchrun --nproc_per_node=2 this_file.py."""
 
 import argparse
 import json

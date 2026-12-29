@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""B300 GDN state continuity across DSpark verification and the next decode."""
+"""FP32 GDN state continuity across DSpark verification and the next decode."""
 
 import os
 from unittest.mock import Mock
@@ -11,10 +11,10 @@ torch = pytest.importorskip("torch")
 
 @pytest.mark.slow
 @pytest.mark.skipif(
-    os.environ.get("AREAL_B300_FLASHINFER_FP32_GDN") != "1"
+    os.environ.get("AREAL_FLASHINFER_FP32_GDN") != "1"
     or not torch.cuda.is_available()
     or torch.cuda.get_device_capability() != (10, 3),
-    reason="Requires the B300 FP32 FlashInfer GDN rollout environment",
+    reason="Requires a compatible FP32 FlashInfer GDN rollout environment",
 )
 def test_dspark_verify_commit_then_decode():
     from sglang.srt.layers.attention.linear.kernels.gdn_flashinfer import (
@@ -75,10 +75,10 @@ def test_dspark_verify_commit_then_decode():
 
 @pytest.mark.parametrize("algorithm", ["DSPARK", "AREAL_DSPARK"])
 @pytest.mark.skipif(
-    os.environ.get("AREAL_B300_FLASHINFER_FP32_GDN") != "1"
+    os.environ.get("AREAL_FLASHINFER_FP32_GDN") != "1"
     or not torch.cuda.is_available()
     or torch.cuda.get_device_capability() != (10, 3),
-    reason="Requires the B300 FP32 FlashInfer GDN rollout environment",
+    reason="Requires a compatible FP32 FlashInfer GDN rollout environment",
 )
 def test_fixed_width_dspark_accepts_fp32_at_startup(monkeypatch, algorithm):
     from types import SimpleNamespace

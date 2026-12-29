@@ -78,7 +78,7 @@ stage 的 TP=0，实际传输按接收连接 owner 计数，避免 TP 重复计�
 ## 验证与当前限制
 
 数值用例位于 `tests/test_sampling_mask.py`，涵盖 FP32 概率/梯度参考、整体平移、 集合外扰动、clip、单元素集合、全支持退化、uint24
-和 CSR 重排。GPU 测试另有：
+和 CSR 重排。分布式用例另有：
 
 ```bash
 torchrun --standalone --nproc-per-node=2 tests/torchrun/run_sampling_mask_tp.py
@@ -95,15 +95,15 @@ SGLang 0.5.20 支持在 `sampling_mask_transfer: true` 时使用
 verify 使用相同的 joint top-k/top-p 分布；verify 仅发布实际提交的 token（包括拒绝时的替代 token 和全接收时的 bonus）的
 mask 和目标 logprob。此模式要求随机采样且不指定请求级 seed。
 
-B300 上运行 Qwen3.5 MoE 时，SGLang 0.5.20 和 FlashInfer 0.6.18 可以用 FP32 SSM 执行 GDN decode
-和固定宽度的 DSpark verify。在 rollout 镜像中从 AReaL 仓库根目录应用补丁：
+在满足补丁兼容性检查的环境中运行 Qwen3.5 MoE 时，SGLang 0.5.20 和 FlashInfer 0.6.18 可以用 FP32 SSM 执行 GDN
+decode 和固定宽度的 DSpark verify。在 rollout 镜像中从 AReaL 仓库根目录应用补丁：
 
 ```bash
 sglang_site=$(python -c 'from importlib.metadata import distribution; print(distribution("sglang").locate_file(""))')
-patch -d "$sglang_site" -p1 < examples/mtp/sglang-0.5.20-b300-fp32-gdn.patch
+patch -d "$sglang_site" -p1 < examples/mtp/sglang-0.5.20-fp32-gdn.patch
 ```
 
-在 rollout worker 的环境中设置 `AREAL_B300_FLASHINFER_FP32_GDN=1` 和
+在 rollout worker 的环境中设置 `AREAL_FLASHINFER_FP32_GDN=1` 和
 `SGLANG_RAGGED_VERIFY_MODE=static`，配置 `sglang.mamba_ssm_dtype: float32` 和
 `sglang.linear_attn_decode_backend: flashinfer`。verify 默认跟随 decode。
 
@@ -112,21 +112,21 @@ patch -d "$sglang_site" -p1 < examples/mtp/sglang-0.5.20-b300-fp32-gdn.patch
 `sglang.speculative_algorithm` 和 `sglang.speculative_draft_model_path` 设为 `null`，移除
 `sglang.speculative_num_draft_tokens`，保留相同的 sampling-mask 和采样参数。
 
-当整个 actor TP 组与采样端位于同一共享内存命名空间时，同卡和异卡都可按 rollout 已保存的行号直接读 mask，支持
-TP=1。每个训练分片在批内首次遇到一个来源时查询一次 `/info`，用 producer nonce 校验来源并取得页目录。每页覆盖连续 16,384 个行号，索引每行
-24 字节，记录起始候选位置、候选个数、采样 token 和策略版本。候选区只按实际个数追加 uint24 ID。页号和页内下标均从行号计算。
+当整个 actor TP 组与采样端位于同一共享内存命名空间时，可按 rollout 已保存的行号直接读 mask，支持 TP=1。每个训练分片在批内首次遇到一个来源时查询一次
+`/info`，用 producer nonce 校验来源并取得页目录。每页覆盖连续 16,384 个行号，索引每行 24 字节，记录起始候选位置、候选个数、采样 token
+和策略版本。候选区只按实际个数追加 uint24 ID。页号和页内下标均从行号计算。
 
-采样端沿用独立 CUDA stream 和深度为 2 的有界写队列。写线程先追加候选，再在页锁内发布索引。训练先取得索引和候选的快照，按微批顺序组装，核对 token
-与版本。若末尾 D2H 尚未完成，训练侧通过一次仅含最大行号的 `/ready` 等待，重读仍不存在的行会报错。索引项在 lease 释放时失效，最后一行释放时回收整页。
+采样端沿用独立传输流和深度为 2 的有界写队列。写线程先追加候选，再在页锁内发布索引。训练先取得索引和候选的快照，按微批顺序组装，核对 token 与版本。若末尾 D2H
+尚未完成，训练侧通过一次仅含最大行号的 `/ready` 等待，重读仍不存在的行会报错。索引项在 lease 释放时失效，最后一行释放时回收整页。
 训练侧只为累计去重统计保存每页 2,048 字节的位图。批次结束后释放该位图和来源信息。
 
 Megatron 在当前微批前向前开始预取，在输出头使用候选前等待。TP>1 的控制广播和跨机 GIN 接收保留调度顺序。每个 actor rank 复用一对 8 MiB
-上传槽，槽被占用或容量不足时按需分块上传。跨机或 TP 组无法共同映射来源 tmpfs 时，使用 GIN，接收 GPU 与源 GPU 的 UUID
-必须不同。使用共享页的源端也从同一份数据服务 GIN。源端缺少共享命名空间时使用私有 RowStore；已使用 tmpfs 的源端在容量不足时显式报错。
+上传槽，槽被占用或容量不足时按需分块上传。跨机或 TP 组无法共同映射来源 tmpfs 时，使用 GIN，收发两端的设备 UUID 必须不同。使用共享页的源端也从同一份数据服务
+GIN。源端缺少共享命名空间时使用私有 RowStore；已使用 tmpfs 的源端在容量不足时显式报错。
 
 跨机 actor 对来源的缺失行去重，把连续行编码为闭区间，通过一次 `/fetch` 请求最多 65,536 行。响应流每帧只通告 GIN 字节数，末尾返回完成状态。 GIN
 帧按请求行序携带两项 uint32 头字段（行数和计数宽度）、每行候选数（1、2 或 4 字节）、int32 生成 token、int64 策略版本和连续 uint24 ID。
-GIN 注册槽通过 ready/credit 管理复用。接收端重建 CSR，在本训练分片复用。TP=1 从注册显存直接复制到 CPU，TP>1 先在组内广播有效数据。
+GIN 注册槽通过 ready/credit 管理复用。接收端重建 CSR，在本训练分片复用。TP=1 从注册缓冲区直接复制到 CPU，TP>1 先在组内广播有效数据。
 `gin_payload_bytes` 包含帧头和行元数据，`id_payload_bytes` 只统计 ID 净载荷。`shared_index_pages_read`
 统计读取的同机共享页数， `control_body_bytes` 统计 HTTP 请求与响应正文。
 
@@ -147,20 +147,14 @@ AReaL，以更新 entry-point 元数据。若设置了 `SGLANG_PLUGINS` 白名�
 0.5.10 的兼容入口仅支持 HTTP、单 tokenizer worker，不支持 Ray、gRPC 和 encoder-only。旧环境若已经有上一版源码补丁，会识别原有
 metadata 累积，避免重复；本次不会自动撤销共享安装中的旧补丁。重新安装干净的 SGLang 后也可使用兼容入口。
 
-0.5.19/0.5.20 的适配验证覆盖 sampler 注册、插件加载、配置解析钩子与 metadata 接口，尚未完成这两个版本的 GPU 端到端训练验证。仓库仍锁定
+0.5.19/0.5.20 的适配验证覆盖 sampler 注册、插件加载、配置解析钩子与 metadata 接口，尚未完成这两个版本的端到端训练验证。仓库仍锁定
 0.5.10.post1；现有 AWEX 版本白名单也尚不接受正式版 0.5.19/0.5.20。本次没有升级依赖或扩充 AWEX 白名单，sampler
 接口兼容不等于整个训练栈兼容。
 
 NCCL 扩展针对运行环境的头文件和共享库编译，要求设备 API 与 GDAKI 可用。
 
-当前基础 `uv.lock` 随 PyTorch 固定 NCCL 2.27.5；此次验证环境单独安装了 `nvidia-nccl-cu12==2.31.2`。新环境或重新执行
-`uv sync` 后，需要重新选择兼容的 NCCL 包，包含头文件和共享库，例如在已激活的验证环境运行：
-
-```bash
-uv pip install --no-deps nvidia-nccl-cu12==2.31.2
-```
-
-开关会为新建 worker 设置库搜索路径，但不会自动安装或升级依赖；上述环境覆盖未并入基础锁文件。
+基础 `uv.lock` 固定 NCCL 2.27.5。新环境或重新执行 `uv sync` 后，需自行选择兼容的 NCCL 头文件和共享库。开关会为新建 worker
+设置库搜索路径，但不会自动安装或升级依赖。
 
 ## 验证范围
 
@@ -172,13 +166,13 @@ CUDA_VISIBLE_DEVICES='' PYTHONPATH=. pytest -q -m 'not slow' \
   tests/test_remote_inf_engine_r3.py tests/test_rollout_controller.py
 ```
 
-此命令跳过需要 CUDA 的数值用例，并排除启动真实推理服务的慢速集成测试。 多 GPU、跨节点 GIN、完整 rollout 到训练以及固定输出性能测试需要相应硬件单独运行。
-训练 CP/PP 的端到端组合尚未验证；其他集成环境下的历史性能结果不能直接作为本分支的验收结果。 同后端 FP32 验收阈值为 logprob 最大绝对误差
+此命令跳过依赖设备运行时的数值用例，并排除启动真实推理服务的慢速集成测试。跨节点 GIN、完整 rollout 到训练以及固定输出性能测试需要相应硬件单独运行。 训练
+CP/PP 的端到端组合尚未验证；其他集成环境下的历史性能结果不能直接作为本分支的验收结果。 同后端 FP32 验收阈值为 logprob 最大绝对误差
 1e-5、梯度最大绝对误差 1e-4； 跨 SGLang/Megatron 后端的 BF16 误差需要另行报告。
 
 ## 原生 Megatron 三步验证
 
-Qwen3.5-35B-A3B-Base、DAPO、BF16、8 GPU、8K 上限，每批 32 个 prompt × 16 个样本， 使用
+Qwen3.5-35B-A3B-Base、DAPO、BF16、8K 上限，每批 32 个 prompt × 16 个样本， 使用
 temperature=1、top-p=0.95、top-k=30，开启 sampling mask。训练使用原生 Megatron， 显式选择
 Flash，保持确定性模式关闭：
 
@@ -189,9 +183,8 @@ actor:
     use_deterministic_algorithms: false
 ```
 
-`attention_backend` 是通用训练配置，默认不改变模型后端选择，不是 sampling-mask 的额外开关。 验证使用 actor
-TP2/DP4/EP8、rollout TP8/DP attention8；AWEX 必须使用实际 attention TP1 打包权重，不能把全局 TP8 当作
-attention TP。该通用修复及回归测试包含在本分支中。
+`attention_backend` 是通用训练配置，默认不改变模型后端选择，不是 sampling-mask 的额外开关。AWEX 必须按实际 attention TP
+打包权重，不能直接使用全局 TP。该通用修复及回归测试包含在本分支中。
 
 | 更新 | 奖励均值 | 梯度范数 | 跨后端 logprob 平均绝对差 |
 | ---- | -------: | -------: | ------------------------: |
@@ -209,8 +202,8 @@ attention TP。该通用修复及回归测试包含在本分支中。
 
 `tests/test_sampling_mask_sglang_plugin.py` 包含禁用路径、版本拒绝、entry-point 元数据与白名单检查。可通过
 `AREAL_TEST_SGLANG_SOURCES` 指定上游源码快照，执行三版本注册与 factory、构造函数、插件加载器、deterministic
-hook、metadata 累积的 CPU 契约测试。快照目录为 `v<version>/srt/`；这些测试使用真实上游相关代码并隔离 GPU runtime，不代表完整
-SGLang GPU 测试。
+hook、metadata 累积的 CPU 契约测试。快照目录为 `v<version>/srt/`；这些测试使用真实上游相关代码并隔离运行时依赖，不代表完整的 SGLang
+集成测试。
 
 对于 0.5.19/0.5.20，官方 `return_sampling_mask` 也是可用的数据接口；本实现继续保留自定义 sampler，使采样、保存支持集和 old
 logprob 来自同一计算，并接入现有 uint24/NCCL GIN 通路。原生插件机制消除的是修改安装文件的接入方式，不是删除自定义采样逻辑。

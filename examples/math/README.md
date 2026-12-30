@@ -158,3 +158,13 @@ eight CUDA devices. Set the same `AREAL_TEST_MODEL` and select
 The earlier [Countdown reproduction notes](score_centering_countdown.md) describe plain
 SC. Multi-node and NPU execution have not been validated. This feature makes no
 performance claim.
+
+## Nesterov Policy Optimization (NPO)
+
+`gsm8k_npo.py` and `gsm8k_npo.yaml` provide a runnable FSDP2 + SGLang asynchronous NPO
+recipe (`actor.use_npo_loss=true`, `gconfig.score_centering_top_k=128`). See
+[docs/en/algorithms/npo.md](../../docs/en/algorithms/npo.md) for details:
+
+```bash
+python3 examples/math/gsm8k_npo.py --config examples/math/gsm8k_npo.yaml scheduler.type=local
+```

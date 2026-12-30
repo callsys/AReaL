@@ -173,7 +173,7 @@ For Megatron MoE router replay experiments, see the
 
 | Task                                                | Description                                                                                  | Performance                                                       |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **[Math](examples/math/)**                          | GSM8K math reasoning with GRPO, PPO, DAPO, REINFORCE, RLOO, LitePPO, DR-GRPO, GSPO, and more | -                                                                 |
+| **[Math](examples/math/)**                          | GSM8K math reasoning with GRPO, PPO, DAPO, REINFORCE, RLOO, LitePPO, DR-GRPO, GSPO, NPO, and more | -                                                                 |
 | **[Multi-Turn Math](examples/multi_turn_math/)**    | Multi-turn math agent with reward discounting across turns                                   | [Training Curve](examples/multi_turn_math/reward_curve.png)       |
 | **[LoRA Math](examples/math/gsm8k_grpo_lora.yaml)** | Parameter-efficient math training with LoRA (SGLang/vLLM backends)                           | -                                                                 |
 | **[Countdown](examples/countdown/)**                | Countdown numbers game with custom rewards                                                   | [Training Curve](examples/countdown/countdown_training_curve.png) |
@@ -227,6 +227,7 @@ All RL algorithms support both asynchronous and synchronous versions by setting
 | **IcePop**               | [📖 Docs](docs/en/algorithms/grpo_series.md)  | [📄 Blog](https://ringtech.notion.site/icepop) | [🔗 GSM8K Example](examples/math/gsm8k_icepop.yaml)                                |
 | **KPop**                 | [📖 Docs](docs/en/algorithms/grpo_series.md)  | [📄 Blog](https://ringtech.notion.site/kpop)   | [🔗 GSM8K Example](examples/math/gsm8k_kpop.yaml)                                  |
 | **M2PO**                 | [📖 Docs](docs/en/algorithms/m2po.md)         | [📄 Paper](https://arxiv.org/abs/2510.01161)   | [🔗 GSM8K Example](examples/math/gsm8k_m2po.yaml)                                  |
+| **NPO**                  | [📖 Docs](docs/en/algorithms/npo.md)          | [📄 Paper](https://arxiv.org/abs/2612.41057)   | [🔗 GSM8K Example](examples/math/gsm8k_npo.yaml)                                   |
 | **DPO**                  | [📖 Docs](docs/en/algorithms/dpo.md)          | [📄 Paper](https://arxiv.org/abs/2305.18290)   | [🔗 HH-RLHF Example](examples/alignment/hhrlhf_dpo.yaml)                           |
 | **RLHF Reward Modeling** | -                                             | -                                              | [🔗 RLHF Example](examples/alignment/hhrlhf_rw.yaml)                               |
 | **SFT**                  | -                                             | -                                              | [🔗 GSM8K Example](examples/math/gsm8k_sft.py)                                     |
@@ -305,6 +306,7 @@ AReaL.
 - [Asynchronous RL Explained](docs/en/algorithms/async.md)
 - [PPO, GRPO, and Related Algorithms](docs/en/algorithms/grpo_series.md)
 - [M2PO](docs/en/algorithms/m2po.md)
+- [NPO](docs/en/algorithms/npo.md)
 
 ### Reference
 

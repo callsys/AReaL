@@ -177,6 +177,8 @@ class PPOActor:
         """Bind static MOPD loss settings once on each actor worker."""
         if self.config.use_score_centering:
             raise ValueError("Score centering with distillation is not supported.")
+        if self.config.use_npo_loss:
+            raise ValueError("NPO with distillation is not supported.")
         if (
             not self.config.losses
             and config.distillation_coefficient != 0
@@ -215,7 +217,11 @@ class PPOActor:
         logger.info("=" * 70)
 
         # Log PPO mode and proximal policy computation
-        if config.use_score_centering:
+        if config.use_npo_loss:
+            logger.info(
+                f"Mode: Nesterov Policy Optimization (NPO, beta={config.npo_beta}, alpha={config.npo_alpha})"
+            )
+        elif config.use_score_centering:
             logger.info(
                 "Mode: REINFORCE with score centering (sampler behavior probabilities)"
             )
@@ -474,11 +480,12 @@ class PPOActor:
         if result.rewards is not task_rewards and data.get("original_rewards") is None:
             updates["original_rewards"] = task_rewards
         data.update(updates)
-        if self.config.use_score_centering:
+        if self.config.use_score_centering or self.config.use_npo_loss:
+            algo_name = "NPO" if self.config.use_npo_loss else "Score centering"
             for key in ("sampler_head_ids", "sampler_head_logprobs"):
                 if key not in data:
                     raise ValueError(
-                        "Score centering requires SGLang sampler heads on every trajectory."
+                        f"{algo_name} requires SGLang sampler heads on every trajectory."
                     )
                 if (
                     data[key].ndim != 3
@@ -756,6 +763,7 @@ class PPOActor:
                     loss_fn = functools.partial(
                         grpo_loss_fn,
                         use_score_centering=self.config.use_score_centering,
+                        use_npo_loss=self.config.use_npo_loss,
                         eps_clip=self.config.eps_clip,
                         eps_clip_higher=self.config.eps_clip_higher,
                         c_clip=self.config.c_clip,
@@ -1032,6 +1040,11 @@ def grpo_loss_fn(
     vocab_norm_logits: torch.Tensor | None = None,
     use_score_centering: bool = False,
     sc_correction: torch.Tensor | None = None,
+    use_npo_loss: bool = False,
+    npo_kl: torch.Tensor | None = None,
+    npo_var: torch.Tensor | None = None,
+    npo_anchor_log_probs: torch.Tensor | None = None,
+    npo_anchor_kl: torch.Tensor | None = None,
 ):
     """Compute loss and logging stats using the actor's assembled reduction."""
     if use_score_centering and (
@@ -1040,6 +1053,12 @@ def grpo_loss_fn(
         or input_data.get("teacher_logp") is not None
     ):
         raise ValueError("Score centering with distillation is not supported.")
+    if use_npo_loss and (
+        mopd_loss_config is not None
+        or input_data.get("mopd_teacher_logp_sum") is not None
+        or input_data.get("teacher_logp") is not None
+    ):
+        raise ValueError("NPO with distillation is not supported.")
     denominator_mask = input_data["loss_mask"].bool()
     pg_reduction = (
         TokenMean(denominator_mask) if loss_step is None else loss_step.bind(input_data)
@@ -1138,6 +1157,11 @@ def grpo_loss_fn(
         pg_reduction,
         use_score_centering=use_score_centering,
         sc_correction=sc_correction,
+        use_npo_loss=use_npo_loss,
+        npo_kl=npo_kl,
+        npo_var=npo_var,
+        npo_anchor_log_probs=npo_anchor_log_probs,
+        npo_anchor_kl=npo_anchor_kl,
         eps_clip=eps_clip,
         eps_clip_higher=eps_clip_higher,
         c_clip=c_clip,
@@ -1243,6 +1267,15 @@ def grpo_loss_fn(
     if use_score_centering:
         stats_tracker.stat(
             sc_correction=sc_correction.detach(), denominator="n_valid_tokens"
+        )
+    if use_npo_loss:
+        stats_tracker.stat(
+            npo_var=stat["npo_var"],
+            npo_kl=stat["npo_kl"],
+            npo_anchor_kl=stat["npo_anchor_kl"],
+            npo_log_ratio=stat["npo_log_ratio"],
+            npo_log_ratio_abs=stat["npo_log_ratio_abs"],
+            denominator="n_valid_tokens",
         )
 
     logp_diff = (old_logp - logprobs.detach()) * loss_mask

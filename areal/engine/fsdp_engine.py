@@ -301,6 +301,8 @@ class FSDPEngine(TrainEngine):
         self.is_offload: bool = False
         self._offload_depth: int = 0
         self._per_layer_optim_wrapper: PerLayerOptimWrapper | None = None
+        self._npo_slow_average: dict[str, torch.Tensor] | None = None
+        self._npo_anchor_cache: dict[int, dict[str, torch.Tensor]] = {}
         self.enable_tree_training: bool = self.config.enable_tree_training
         # sdpa/eager ignore cu_seq_lens, so packed sequences would attend to each
         # other. flash_attention_* never takes this path.
@@ -396,6 +398,11 @@ class FSDPEngine(TrainEngine):
             and self.model_config.vocab_size % parallel_strategy.tensor_parallel_size
         ):
             raise ValueError("FSDP score centering requires equal vocabulary shards.")
+        if (
+            getattr(self.config, "use_npo_loss", False)
+            and parallel_strategy.tensor_parallel_size > 1
+        ):
+            raise ValueError("FSDP NPO currently requires tensor_parallel_size=1.")
         self.parallel_helper = ParallelHelper.from_parallel_strategy(parallel_strategy)
 
         self.logger.info(
@@ -549,6 +556,12 @@ class FSDPEngine(TrainEngine):
                 device_id=self.device,
                 prefetch_layers=self.config.fsdp.optim_step_prefetch_layers,
             )
+
+        if getattr(self.config, "use_npo_loss", False):
+            from areal.utils.npo import init_slow_average, validate_no_dropout
+
+            validate_no_dropout(self.model)
+            self._npo_slow_average = init_slow_average(self.model)
 
         self._initialized = True
 
@@ -730,6 +743,19 @@ class FSDPEngine(TrainEngine):
             if meta.with_optim and meta.weight_format == "hf":
                 self._save_optimizer_state(meta.path)
 
+            if (
+                getattr(self.config, "use_npo_loss", False)
+                and self._npo_slow_average is not None
+            ):
+                from areal.utils.npo import save_slow_average
+
+                save_slow_average(
+                    self._npo_slow_average,
+                    meta.path,
+                    self.rank,
+                    group=self.cpu_group,
+                )
+
     def load(self, meta: SaveLoadMeta):
         with self._offload_aware_context():
             if meta.weight_format == "hf":
@@ -749,6 +775,16 @@ class FSDPEngine(TrainEngine):
             # pinning and normalization established by PerLayerOptimWrapper.__init__.
             if meta.with_optim and self._per_layer_optim_wrapper is not None:
                 self._per_layer_optim_wrapper.refresh_states()
+
+            if getattr(self.config, "use_npo_loss", False):
+                from areal.utils.npo import init_slow_average, load_slow_average
+
+                loaded = load_slow_average(
+                    self.model, meta.path, self.rank, group=self.cpu_group
+                )
+                self._npo_slow_average = (
+                    loaded if loaded is not None else init_slow_average(self.model)
+                )
 
     @contextmanager
     def _offload_aware_context(self):
@@ -805,6 +841,17 @@ class FSDPEngine(TrainEngine):
             with trace_scope("fsdp_engine.step"):
                 self.optimizer.step()
             update_successful = True
+
+        if (
+            update_successful
+            and getattr(self.config, "use_npo_loss", False)
+            and self._npo_slow_average is not None
+        ):
+            from areal.utils.npo import update_slow_average
+
+            update_slow_average(
+                self.model, self._npo_slow_average, self.config.npo_beta
+            )
 
         current_lr = self.lr_scheduler.get_last_lr()[0]
         return dict(
@@ -945,10 +992,15 @@ class FSDPEngine(TrainEngine):
             )
 
             # Step 3: Forward-backward using process_output_fn callback
+            use_npo = getattr(self.config, "use_npo_loss", False)
+            mb_idx = [0]
+
             def process_output(
                 logits: torch.Tensor, ctx_dict: dict[str, Any]
             ) -> torch.Tensor:
                 ctx = FSDPTrainContext(**ctx_dict)
+                idx = mb_idx[0]
+                mb_idx[0] += 1
                 return self._compute_logprobs_and_loss(
                     logits,
                     ctx,
@@ -956,9 +1008,11 @@ class FSDPEngine(TrainEngine):
                     loss_weight_fn,
                     total_loss_weight,
                     loss_multiplier=self.parallel_helper.dp_size,
+                    npo_mb_index=idx if use_npo else None,
                 )
 
-            self.forward_backward_batch(mb_list, process_output, forward_only=False)
+            with self._npo_anchor_context(mb_list):
+                self.forward_backward_batch(mb_list, process_output, forward_only=False)
 
             # Step 4: Optimizer step
             stats = self.optimizer_step()
@@ -987,23 +1041,29 @@ class FSDPEngine(TrainEngine):
         )
 
         # Step 3: Forward using process_output_fn callback, collecting losses
+        use_npo = getattr(self.config, "use_npo_loss", False)
         losses: list[torch.Tensor] = []
+        mb_idx = [0]
 
         def process_output(
             logits: torch.Tensor, ctx_dict: dict[str, Any]
         ) -> torch.Tensor:
             ctx = FSDPTrainContext(**ctx_dict)
+            idx = mb_idx[0]
+            mb_idx[0] += 1
             loss = self._compute_logprobs_and_loss(
                 logits,
                 ctx,
                 loss_fn,
                 loss_weight_fn,
                 total_loss_weight,
+                npo_mb_index=idx if use_npo else None,
             )
             losses.append(loss.detach())
             return loss
 
-        self.forward_backward_batch(mb_list, process_output, forward_only=True)
+        with self._npo_anchor_context(mb_list):
+            self.forward_backward_batch(mb_list, process_output, forward_only=True)
 
         # Step 4: Aggregate losses
         return aggregate_eval_losses(losses, self.dp_group)
@@ -2425,6 +2485,43 @@ class FSDPEngine(TrainEngine):
                 values = values[:-ulysses_pad_size]
         return values
 
+    def _compute_npo_partition_stats(
+        self,
+        logits: torch.Tensor,
+        ctx: FSDPTrainContext,
+        *,
+        mb_index: int | None,
+        capture: bool,
+    ) -> dict[str, torch.Tensor]:
+        """Compute NPO partition statistics for anchor capture or policy update."""
+        from areal.utils.npo import compute_fsdp_npo_partition_stats
+
+        return compute_fsdp_npo_partition_stats(
+            logits,
+            ctx.mb_input,
+            ctx.model_inputs,
+            ctx.pad_length,
+            ctx.ulysses_pad_size,
+            mb_index=mb_index,
+            capture=capture,
+            anchor_cache=self._npo_anchor_cache,
+            chunk_size=self.config.logprobs_chunk_size,
+            tp_size=self.parallel_helper.tp_size,
+            sp_size=self.parallel_helper.sp_size,
+            sp_group=self.sp_group,
+            sp_all_gather=self._sp_all_gather,
+        )
+
+    def _npo_anchor_context(self, mb_list: MicroBatchList):
+        from areal.utils.npo import fsdp_npo_anchor_context
+
+        return fsdp_npo_anchor_context(
+            self,
+            mb_list,
+            transport_dummy_key=TRANSPORT_DUMMY_KEY,
+            context_cls=FSDPTrainContext,
+        )
+
     def _compute_logprobs_and_loss(
         self,
         logits: torch.Tensor,
@@ -2433,6 +2530,7 @@ class FSDPEngine(TrainEngine):
         loss_weight_fn: LossNormalizer,
         total_loss_weight: LossValue,
         loss_multiplier: float = 1.0,
+        npo_mb_index: int | None = None,
     ) -> torch.Tensor:
         """Compute logprobs/entropy and return scaled loss."""
         if ctx.mb_input.get(TRANSPORT_DUMMY_KEY) is True:
@@ -2447,7 +2545,28 @@ class FSDPEngine(TrainEngine):
             )
         if not self.config.is_critic:
             sc_correction = None
-            if getattr(self.config, "use_score_centering", False):
+            npo_outputs: dict[str, torch.Tensor] | None = None
+            if getattr(self.config, "use_npo_loss", False):
+                if self.enable_tree_training:
+                    raise ValueError("NPO requires ordinary FSDP sequences.")
+                npo_stats = self._compute_npo_partition_stats(
+                    logits, ctx, mb_index=npo_mb_index, capture=False
+                )
+                logprobs = npo_stats["log_probs"]
+                entropy = torch.zeros_like(logprobs, dtype=torch.float32)
+                npo_outputs = {
+                    "npo_kl": npo_stats["kl"],
+                    "npo_var": npo_stats["var"],
+                    "npo_anchor_log_probs": npo_stats["anchor_log_probs"],
+                    "npo_anchor_kl": npo_stats["anchor_kl"],
+                }
+                vocab_min_logits, vocab_max_logits = self._get_vocab_min_max_logits(
+                    logits, ctx.ulysses_pad_size
+                )
+                n = ctx.mb_input["input_ids"].numel()
+                vocab_min_logits = vocab_min_logits[:n]
+                vocab_max_logits = vocab_max_logits[:n]
+            elif getattr(self.config, "use_score_centering", False):
                 if self.enable_tree_training:
                     raise ValueError(
                         "Score centering requires ordinary FSDP sequences."
@@ -2552,6 +2671,7 @@ class FSDPEngine(TrainEngine):
                     if sc_correction is not None
                     else {}
                 ),
+                **(npo_outputs if npo_outputs is not None else {}),
             )
         else:
             values = self._compute_values(logits.squeeze(-1), ctx.ulysses_pad_size)

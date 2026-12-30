@@ -2486,6 +2486,24 @@ class PPOActorConfig(TrainEngineConfig):
             "help": "Use REINFORCE with head/tail score centering instead of clipped PPO. Support: SGLang, FSDP (TP/CP) or Megatron (TP/CP/PP), temperature=1, no sampling truncation."
         },
     )
+    use_npo_loss: bool = field(
+        default=False,
+        metadata={
+            "help": "Use Nesterov Policy Optimization (NPO, arXiv:2612.41057) with a moving Nesterov anchor evaluated via weight swap. Support: SGLang top-k sampler heads, FSDP2 (tp=1), token_mean, ppo_n_minibatches=1, temperature=1, no KL/entropy/LoRA."
+        },
+    )
+    npo_beta: float = field(
+        default=0.99,
+        metadata={
+            "help": "NPO slow-average EMA decay beta in (0, 1) for m <- beta * m + (1 - beta) * theta."
+        },
+    )
+    npo_alpha: float = field(
+        default=0.9,
+        metadata={
+            "help": "NPO Nesterov lookahead interpolation alpha in (0, 1) for phi <- alpha * theta + (1 - alpha) * m."
+        },
+    )
 
     def _uses_group_statistics(self) -> bool:
         for normalization in (self.reward_norm, self.adv_norm):
@@ -2772,6 +2790,10 @@ class PPOActorConfig(TrainEngineConfig):
                     "CISPO only supports importance_sampling_level='token'. "
                     "Sequence-level (GSPO-style) CISPO has no published surrogate."
                 )
+
+        from areal.utils.npo import validate_npo_actor_config
+
+        validate_npo_actor_config(self)
 
         super().__post_init__()
         if self.use_score_centering:

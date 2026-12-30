@@ -2315,6 +2315,25 @@ class PPOTrainer:
                 "switch actor backend from Megatron."
             )
 
+        if self.config.actor.use_npo_loss:
+            if rollout_backend != "sglang":
+                raise ValueError(
+                    "NPO requires SGLang rollout backend to collect top-k sampler heads, "
+                    f"got {rollout_backend!r}."
+                )
+            if self.actor_alloc.parallel.tensor_parallel_size > 1:
+                raise ValueError(
+                    "FSDP NPO currently requires tensor_parallel_size=1, "
+                    f"got {self.actor_alloc.parallel.tensor_parallel_size}."
+                )
+            if not self.config.gconfig.score_centering_top_k:
+                raise ValueError(
+                    "NPO requires gconfig.score_centering_top_k > 0 to record sampler top-k logprobs."
+                )
+            from areal.utils.score_centering import validate_sampling
+
+            validate_sampling(self.config.gconfig)
+
         # Ensure actor and rollout controller versions match.
         actor_version = self.config.actor._version
         rollout_version = self.config.rollout._version

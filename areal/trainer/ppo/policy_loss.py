@@ -44,10 +44,50 @@ def compute_policy_surrogate(
     use_decoupled_loss: bool = False,
     use_score_centering: bool = False,
     sc_correction: torch.Tensor | None = None,
+    use_npo_loss: bool = False,
+    npo_kl: torch.Tensor | None = None,
+    npo_var: torch.Tensor | None = None,
+    npo_anchor_log_probs: torch.Tensor | None = None,
+    npo_anchor_kl: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict[str, Any], torch.Tensor, torch.Tensor | None]:
     """Compute the current main surrogate with the supplied reduction."""
     old_logp = input_data["logprobs"]
     advantages = input_data["advantages"]
+
+    # Nesterov Policy Optimization (NPO): ratio-free mirror-descent surrogate.
+    # Does not use proximal logprobs, clipping, M2PO, or rejection sampling.
+    if use_npo_loss:
+        if (
+            npo_kl is None
+            or npo_var is None
+            or npo_anchor_log_probs is None
+            or npo_anchor_kl is None
+        ):
+            raise ValueError("NPO requires an NPO partition-statistics logprob path.")
+        if input_data.get("teacher_logp") is not None:
+            raise ValueError("NPO with distillation is not supported.")
+        from areal.utils.npo import compute_npo_token_loss
+
+        token_loss, npo_metrics = compute_npo_token_loss(
+            log_probs=logprobs,
+            kl=npo_kl,
+            var=npo_var,
+            anchor_log_probs=npo_anchor_log_probs,
+            anchor_kl=npo_anchor_kl,
+            advantages=advantages,
+            loss_mask=loss_mask,
+        )
+        loss = pg_reduction.aggregate(token_loss, loss_mask)
+        stat = dict(
+            loss=token_loss.detach(),
+            importance_weight=torch.ones_like(logprobs, dtype=torch.float32),
+            approx_kl=old_logp - logprobs.detach().float(),
+            clip_mask=torch.zeros_like(loss_mask),
+            dual_clip_mask=torch.zeros_like(loss_mask),
+            **npo_metrics,
+        )
+        return loss, stat, loss_mask, None
+
     prox_logp_gt = input_data.get("prox_logp")  # Could be None if skipped
 
     # Ordinary PPO clips against the fixed logprobs prepared before the update.

@@ -1278,13 +1278,13 @@ def grpo_loss_fn(
             denominator="n_valid_tokens",
         )
 
-    logp_diff = (old_logp - logprobs.detach()) * loss_mask
+    logp_diff = (old_logp.float() - logprobs.detach().float()) * loss_mask
     logp_abs_diff = logp_diff.abs()
     stats_tracker.stat(
         importance_weight=stat["importance_weight"],
-        approx_kl=stat["approx_kl"],
-        new_logp=logprobs.detach(),
-        old_logp=old_logp,
+        approx_kl=stat["approx_kl"].float(),
+        new_logp=logprobs.detach().float(),
+        old_logp=old_logp.float(),
         entropy=entropy.float(),
         actor_loss_token_mean=stat["loss"].float(),
         clip_ratio=stat["clip_mask"].float(),
@@ -1349,8 +1349,8 @@ def grpo_loss_fn(
     else:
         # Log clipping statistics (PPO only)
         clip_mask = stat["clip_mask"]
-        clipped_new_logp = torch.where(clip_mask, logprobs.detach(), 0.0)
-        clipped_old_logp = torch.where(clip_mask, old_logp, 0.0)
+        clipped_new_logp = torch.where(clip_mask, logprobs.detach().float(), 0.0)
+        clipped_old_logp = torch.where(clip_mask, old_logp.float(), 0.0)
         stats_tracker.stat(
             clipped_new_logp=clipped_new_logp,
             clipped_old_logp=clipped_old_logp,

@@ -2504,6 +2504,12 @@ class PPOActorConfig(TrainEngineConfig):
             "help": "NPO Nesterov lookahead interpolation alpha in (0, 1) for phi <- alpha * theta + (1 - alpha) * m."
         },
     )
+    npo_anchor_mode: str = field(
+        default="param",
+        metadata={
+            "help": "NPO anchor interpolation mode: 'param' (default, parameter-space phi) or 'dist' (distribution-space geometric interpolation)."
+        },
+    )
 
     def _uses_group_statistics(self) -> bool:
         for normalization in (self.reward_norm, self.adv_norm):

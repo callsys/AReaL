@@ -474,6 +474,12 @@ def validate_npo_actor_config(cfg: Any) -> None:
                 f"{name} must be a finite float strictly in (0, 1), got {value!r}."
             )
 
+    anchor_mode = getattr(cfg, "npo_anchor_mode", "param")
+    if anchor_mode not in ("param", "dist"):
+        raise ValueError(
+            f"npo_anchor_mode must be 'param' or 'dist', got {anchor_mode!r}."
+        )
+
     if not cfg.use_npo_loss:
         return
 
@@ -626,6 +632,25 @@ def compute_fsdp_npo_partition_stats(
     }
 
 
+def blend_anchor_stats(
+    policy_stats: dict[str, torch.Tensor],
+    slow_stats: dict[str, torch.Tensor],
+    alpha: float,
+    keys: tuple[str, ...] = ("log_probs", "kl", "head_log_probs", "tail_log_prob"),
+) -> dict[str, torch.Tensor]:
+    """Geometric interpolation on the sampler partition ``{top-k, tail}`` in FP64."""
+    for key in keys:
+        if (key in policy_stats) != (key in slow_stats):
+            raise KeyError(f"Asymmetric NPO anchor key {key!r}: policy={key in policy_stats}, slow={key in slow_stats}.")
+    out = dict(slow_stats)
+    for key in keys:
+        if key in policy_stats:
+            p_val, s_val = policy_stats[key], slow_stats[key]
+            blended = alpha * p_val.double() + (1.0 - alpha) * s_val.double()
+            out[key] = blended.to(dtype=s_val.dtype)
+    return out
+
+
 @contextmanager
 def fsdp_npo_anchor_context(
     engine: Any,
@@ -645,12 +670,9 @@ def fsdp_npo_anchor_context(
         was_training = engine.model.training
         engine.model.eval()
         try:
-            with (
-                torch.no_grad(),
-                anchor_weights(
-                    engine.model, engine._npo_slow_average, engine.config.npo_alpha
-                ),
-            ):
+            anchor_mode = getattr(engine.config, "npo_anchor_mode", "param")
+
+            def _run_capture(target_cache: dict[int, dict[str, torch.Tensor]]) -> None:
                 mb_idx = [0]
 
                 def capture_output(
@@ -669,7 +691,7 @@ def fsdp_npo_anchor_context(
                         ctx.ulysses_pad_size,
                         mb_index=idx,
                         capture=True,
-                        anchor_cache=engine._npo_anchor_cache,
+                        anchor_cache=target_cache,
                         chunk_size=engine.config.logprobs_chunk_size,
                         tp_size=engine.parallel_helper.tp_size,
                         sp_size=engine.parallel_helper.sp_size,
@@ -681,6 +703,27 @@ def fsdp_npo_anchor_context(
                 engine.forward_backward_batch(
                     mb_list, capture_output, forward_only=True
                 )
+
+            with torch.no_grad():
+                if anchor_mode == "dist":
+                    policy_cache: dict[int, dict[str, torch.Tensor]] = {}
+                    slow_cache: dict[int, dict[str, torch.Tensor]] = {}
+                    _run_capture(policy_cache)
+                    with anchor_weights(engine.model, engine._npo_slow_average, 0.0):
+                        _run_capture(slow_cache)
+                    alpha = engine.config.npo_alpha
+                    if set(policy_cache.keys()) != set(slow_cache.keys()):
+                        raise RuntimeError("Mismatched microbatch indices between policy and slow NPO anchor caches.")
+                    for idx in list(slow_cache.keys()):
+                        engine._npo_anchor_cache[idx] = blend_anchor_stats(
+                            policy_cache.pop(idx), slow_cache.pop(idx), alpha
+                        )
+                    del policy_cache, slow_cache
+                else:
+                    with anchor_weights(
+                        engine.model, engine._npo_slow_average, engine.config.npo_alpha
+                    ):
+                        _run_capture(engine._npo_anchor_cache)
         finally:
             engine.model.train(was_training)
         yield
